@@ -29,6 +29,6 @@
   },
   "include": [
     "src",
-    "node_modules/capacitor-plugin-cdv-purchase/www/store.d.ts"
+    "../www/store.d.ts"
   ]
 }

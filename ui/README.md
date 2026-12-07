@@ -97,7 +97,12 @@ importing `capacitor-plugin-cdv-purchase`. Cordova apps get it from
 ## Development
 
 ```sh
-npm run build   # tsc → dist/
+npm run build       # tsc → dist/
+npm run typecheck   # sources + tests
+npm test            # jest (jsdom), against the plugin's www/store.js on the test platform
 ```
+
+Types and the store come from the monorepo's `../www/store.d.ts` and `../www/store.js`.
+CI: the `ui` job in `.github/workflows/test.yml`.
 
 Example app: `capacitor-purchase-examples/react-ui` (separate repository).
