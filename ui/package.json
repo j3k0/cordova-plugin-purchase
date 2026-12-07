@@ -1,0 +1,29 @@
+{
+  "name": "cdv-purchase-react-ui",
+  "version": "0.1.0",
+  "type": "module",
+  "description": "React components and utilities for Capacitor/Cordova in-app purchases with Iaptic receipt validation",
+  "license": "MIT",
+  "main": "./dist/index.js",
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "files": [
+    "dist",
+    "src",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "dev": "tsc -p tsconfig.json --watch",
+    "clean": "rm -rf dist"
+  },
+  "peerDependencies": {
+    "react": ">=17.0.0"
+  },
+  "devDependencies": {
+    "capacitor-plugin-cdv-purchase": "file:../capacitor",
+    "react": "18.3.1",
+    "typescript": "^5.4.0"
+  }
+}
