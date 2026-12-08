@@ -309,6 +309,9 @@ public final class PurchasePlugin
               }
             }
           });
+    }, result -> {
+      Log.d(mTag, "getStorefront() -> Failed: " + format(result));
+      callbackContext.error("Failed to get billing config: " + format(result));
     });
   }
 
@@ -384,20 +387,55 @@ public final class PurchasePlugin
     queryPurchases();
   }
 
+  /**
+   * Report the purchases from the INAPP and SUBS queries.
+   *
+   * When only one query fails, the purchases of the other type are still delivered,
+   * and "setPurchases" lists the failed type in "failedProductTypes" so the JS side
+   * doesn't drop the purchases it couldn't see.
+   *
+   * @param subsResult null when subscriptions are not supported (not queried).
+   */
   private void onQueryPurchasesFinished(
-          final BillingResult result,
+          final BillingResult inAppResult,
+          final BillingResult subsResult,
           final List<Purchase> purchases) {
     try {
-      if (result.getResponseCode() == BillingResponseCode.OK) {
+      final JSONArray failedTypes = new JSONArray();
+      String failure = "";
+      if (inAppResult.getResponseCode() != BillingResponseCode.OK) {
+        failedTypes.put(ProductType.INAPP);
+        failure += "INAPP: " + format(inAppResult) + ". ";
+      }
+      if (subsResult != null && subsResult.getResponseCode() != BillingResponseCode.OK) {
+        failedTypes.put(ProductType.SUBS);
+        failure += "SUBS: " + format(subsResult) + ". ";
+      }
+      if (failedTypes.length() == (subsResult != null ? 2 : 1)) {
+        callError(Constants.ERR_LOAD, "Failed to query purchases. " + failure);
+        return;
+      }
+      final JSONObject message = new JSONObject()
+        .put("purchases", toJSON(purchases));
+      if (failedTypes.length() > 0) {
+        Log.w(mTag, "queryPurchases() -> Partial result. " + failure);
+        message
+          .put("failedProductTypes", failedTypes)
+          .put("failureMessage", failure);
+        // Keep the known purchases of the failed type, refresh the others.
+        for (Purchase p : purchases) {
+          final Purchase known = findPurchaseByToken(p.getPurchaseToken());
+          if (known != null) {
+            mPurchases.remove(known);
+          }
+          mPurchases.add(p);
+        }
+      } else {
         mPurchases.clear();
         mPurchases.addAll(purchases);
-        sendToListener("setPurchases", new JSONObject()
-            .put("purchases", toJSON(purchases)));
-        callSuccess(toJSON(purchases));
-      } else {
-        callError(Constants.ERR_LOAD, "Failed to query purchases: "
-            + result.getResponseCode());
       }
+      sendToListener("setPurchases", message);
+      callSuccess(toJSON(purchases));
     } catch (Exception e) {
       Log.e(mTag, "onQueryPurchasesFinished() -> Failed: " + e.getMessage());
       callError(Constants.ERR_LOAD,
@@ -432,9 +470,6 @@ public final class PurchasePlugin
       .put("quantity", p.getQuantity());
   }
 
-  BillingResult mInAppResult;
-  BillingResult mSubsResult;
-
   /**
    * Query purchases across various use cases and deliver the result in a
    * formalized way through a listener.
@@ -444,35 +479,38 @@ public final class PurchasePlugin
     executeServiceRequest(() -> {
       long time = System.currentTimeMillis();
 
-      List<Purchase> allPurchases = new ArrayList<Purchase>();
-      mInAppResult = null;
-      mSubsResult = null;
+      final List<Purchase> allPurchases = new ArrayList<Purchase>();
+      final boolean subsSupported = areSubscriptionsSupported();
+      // [0]: INAPP result, [1]: SUBS result. Both listeners run on the main thread.
+      final BillingResult[] results = new BillingResult[2];
+      final Runnable finishWhenDone = () -> {
+        if (results[0] != null && (results[1] != null || !subsSupported))
+          onQueryPurchasesFinished(results[0], results[1], allPurchases);
+      };
 
       mBillingClient.queryPurchasesAsync(
         QueryPurchasesParams.newBuilder().setProductType(ProductType.INAPP).build(),
         new PurchasesResponseListener() {
           public void onQueryPurchasesResponse(BillingResult billingResult, List<Purchase> purchases) {
-            mInAppResult = billingResult;
+            results[0] = billingResult;
             Log.i(mTag, "queryPurchases(INAPP) -> Elapsed time: " + (System.currentTimeMillis() - time) + "ms");
             if (billingResult.getResponseCode() == BillingResponseCode.OK)
               allPurchases.addAll(purchases);
-            if (mInAppResult != null && (mSubsResult != null || !areSubscriptionsSupported()))
-              onQueryPurchasesFinished(mInAppResult.getResponseCode() == BillingResponseCode.OK ? mInAppResult : mSubsResult, allPurchases);
+            finishWhenDone.run();
           }
         }
       );
 
-      if (areSubscriptionsSupported()) {
+      if (subsSupported) {
         mBillingClient.queryPurchasesAsync(
           QueryPurchasesParams.newBuilder().setProductType(ProductType.SUBS).build(),
           new PurchasesResponseListener() {
             public void onQueryPurchasesResponse(BillingResult billingResult, List<Purchase> purchases) {
-              mSubsResult = billingResult;
+              results[1] = billingResult;
               Log.i(mTag, "queryPurchases(SUBS) -> Elapsed time: " + (System.currentTimeMillis() - time) + "ms");
               if (billingResult.getResponseCode() == BillingResponseCode.OK)
                 allPurchases.addAll(purchases);
-              if (mInAppResult != null && (mSubsResult != null || !areSubscriptionsSupported()))
-                onQueryPurchasesFinished(mInAppResult.getResponseCode() == BillingResponseCode.OK ? mInAppResult : mSubsResult, allPurchases);
+              finishWhenDone.run();
             }
           }
         );
@@ -514,6 +552,9 @@ public final class PurchasePlugin
       //         + purchasesResult.getResponseCode());
       //   }
       // onQueryPurchasesFinished(result, allPurchases);
+    }, result -> {
+      Log.d(mTag, "queryPurchases() -> Failed: " + format(result));
+      callError(Constants.ERR_LOAD, "Failed to query purchases. " + format(result));
     });
   }
 
@@ -1017,6 +1058,10 @@ public final class PurchasePlugin
            // Potentially callError here if appropriate, though onPurchasesUpdated usually handles final state
         }
       });
+    }, result -> {
+      Log.d(mTag, "initiatePurchaseFlow() -> Failed: " + format(result));
+      callError(Constants.ERR_COMMUNICATION,
+          "Failed to execute service request. " + format(result));
     });
   }
 
@@ -1069,6 +1114,10 @@ public final class PurchasePlugin
         .setPurchaseToken(purchaseToken)
         .build();
       mBillingClient.consumeAsync(params, this);
+    }, result -> {
+      Log.d(mTag, "consumePurchase() -> Failed: " + format(result));
+      mTokensToBeConsumed.remove(purchaseToken);
+      callError(Constants.ERR_FINISH, format(result));
     });
   }
 
@@ -1089,6 +1138,9 @@ public final class PurchasePlugin
         // .setDeveloperPayload(developerPayload) (removed in v3)
         .build();
       mBillingClient.acknowledgePurchase(params, this);
+    }, result -> {
+      Log.d(mTag, "acknowledgePurchase() -> Failed: " + format(result));
+      callError(Constants.ERR_FINISH, format(result));
     });
   }
 
@@ -1215,6 +1267,7 @@ public final class PurchasePlugin
       (subsProductIds.size() > 0 ? 1 : 0)
       + (inAppProductIds.size() > 0 ? 1 : 0);
     nProductDetailsQuerySuccessful = 0;
+    final boolean[] failureReported = { false };
 
     final InternalProductDetailsResponseListener queryListener =
       new InternalProductDetailsResponseListener() {
@@ -1226,7 +1279,11 @@ public final class PurchasePlugin
           if (result.getResponseCode() != BillingResponseCode.OK) {
             Log.w(mTag, "queryAllProductDetails() -> Failed: Unsuccessful query. "
                 + format(result));
-            callError(Constants.ERR_LOAD, "Error. " + format(result));
+            // Report the first failure to the caller (SUBS and INAPP may both fail).
+            if (!failureReported[0] && listener != null) {
+              failureReported[0] = true;
+              listener.onProductDetailsResponse(result, null);
+            }
           } else {
             if (productDetailsList != null && productDetailsList.size() > 0) {
               // Then fill all the other rows
@@ -1305,6 +1362,9 @@ public final class PurchasePlugin
           }
         });
       }
+    }, result -> {
+      Log.d(mTag, "queryProductDetailsAsync() -> Failed: " + format(result));
+      listener.onProductDetailsResponse(result, null);
     });
   }
 
@@ -1380,7 +1440,19 @@ public final class PurchasePlugin
     });
   }
 
-  private void executeServiceRequest(final Runnable runnable) {
+  /** Error path of a service request: the billing service couldn't be reached. */
+  private interface ServiceRequestFailure {
+    void onFailure(BillingResult result);
+  }
+
+  /**
+   * Run a request once the billing service is connected.
+   *
+   * @param runnable The request.
+   * @param onFailure Called with the billing result when reconnecting fails,
+   *                  so the caller gets an answer instead of waiting forever.
+   */
+  private void executeServiceRequest(final Runnable runnable, final ServiceRequestFailure onFailure) {
     if (mIsServiceConnected && mBillingClient != null && mBillingClient.isReady()) {
       Log.d(mTag, "executeServiceRequest() -> OK");
       resetLastResult(BillingResponseCode.OK);
@@ -1398,7 +1470,8 @@ public final class PurchasePlugin
       // (feel free to introduce your retry policy here).
       Log.d(mTag, "executeServiceRequest() -> Failed (try again).");
       startServiceConnection(runnable, () -> {
-        Log.d(mTag, "executeServiceRequest() -> Failed to reconnect to billing server...");
+        Log.d(mTag, "executeServiceRequest() -> Failed to reconnect to billing server: " + format(getLastResult()));
+        onFailure.onFailure(getLastResult());
       });
     }
   }

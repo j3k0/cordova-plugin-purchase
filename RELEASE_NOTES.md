@@ -1,6 +1,18 @@
 # Release Notes - Cordova Plugin Purchase
 ## Unreleased
 
+#### (fix) Google Play: calls no longer hang when Play Billing can't reconnect
+
+When the connection to Google Play dropped and the plugin's reconnect attempt failed, the pending call never answered: `store.order()`, `store.restorePurchases()`, product loading, `finish()` and `getStorefront()` could wait forever. They now fail with the billing error (for example `SERVICE_DISCONNECTED`). Same fix on Cordova and Capacitor. See [#1763](https://github.com/j3k0/cordova-plugin-purchase/issues/1763).
+
+Also on Capacitor: a product load where one of the two queries (one-time products, subscriptions) failed never answered; it now fails like on Cordova. And `restorePurchases()` now resolves once the purchases are loaded, instead of right away.
+
+#### (fix) Google Play: a half-failed purchase refresh no longer drops purchases
+
+The plugin loads one-time purchases and subscriptions with two separate Google Play queries. When only one of them failed, the refresh was reported as a full success, and the purchases of the failed type were marked as removed (the user lost access until the next refresh).
+
+Now the purchases of the type that loaded are still delivered, and the ones already known for the failed type are kept as they were. The partial failure is reported to `store.error()` with code `LOAD_RECEIPTS` and a message naming the failed type, and `restorePurchases()` still resolves without error. This error is reported on every partial refresh, including the automatic one when the app returns to the foreground (at most once per 24 hours): if your `store.error()` handler shows a message to the user, you may want to ignore `LOAD_RECEIPTS`. No other code change needed. See [#1764](https://github.com/j3k0/cordova-plugin-purchase/issues/1764).
+
 #### (fix) Braintree: a customer ID is no longer sent for another user
 
 After a Braintree payment was validated, the plugin stored the Braintree customer ID in `CdvPurchase.Braintree.customerId`, and `iaptic.braintreeClientTokenProvider` sent it with every client token request, whatever the current `applicationUsername`. When a user logged out and another one logged in during the same session, the new user's Drop-in was opened for the previous user's Braintree customer, showing that customer's saved payment methods. The ID was also kept forever once set, so a newer one from a later validation was ignored.

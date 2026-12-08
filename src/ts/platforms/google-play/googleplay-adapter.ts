@@ -398,12 +398,18 @@ namespace CdvPurchase {
 
             /**
              * Called when the platform refreshes the purchase inventory
+             *
+             * @param failedProductTypes - Product types whose query failed: their purchases are unknown, not removed.
+             * @param failureMessage - Why those queries failed.
              */
-            onSetPurchases(purchases: Bridge.Purchase[]): void {
+            onSetPurchases(purchases: Bridge.Purchase[], failedProductTypes?: Bridge.QueryProductType[], failureMessage?: string): void {
                 this.log.debug("onSetPurchases: " + JSON.stringify(purchases));
+                const failedTypes = failedProductTypes ?? [];
 
                 // Reconcile removed purchases when the platform refreshes the inventory.
-                const removedReceipts = this.receipts.filter(r => !purchases.find(p => p.purchaseToken === r.purchaseToken));
+                // After a partial query, only receipts of a type that was loaded can be reconciled.
+                const removedReceipts = this.receipts.filter(r => !purchases.find(p => p.purchaseToken === r.purchaseToken)
+                    && (failedTypes.length === 0 || this.wasQueried(r, failedTypes)));
                 if (removedReceipts.length > 0) {
                     this.log.debug("Removed purchases: " + removedReceipts.map(r => r.purchaseToken).join(', '));
                     removedReceipts.forEach(receipt => receipt.removed());
@@ -415,6 +421,23 @@ namespace CdvPurchase {
                 
                 // Schedule refreshes for subscriptions without expiration dates
                 this.scheduleRefreshesForSubscriptions(purchases);
+
+                if (failedTypes.length > 0) {
+                    const message = `Google Play couldn't load the ${failedTypes.join(' and ')} purchases`
+                        + (failureMessage ? ` (${failureMessage.trim()})` : '')
+                        + '. The other purchases were loaded; known purchases of the failed type are kept.';
+                    this.log.warn(message);
+                    this.context.error(playStoreError(ErrorCode.LOAD_RECEIPTS, message, null));
+                }
+            }
+
+            /** True if the receipt's product type was loaded, i.e. isn't one of the failed types. */
+            private wasQueried(receipt: Receipt, failedTypes: Bridge.QueryProductType[]): boolean {
+                const productId = receipt.transactions[0]?.products[0]?.id;
+                const type = productId ? this.productType(productId) : undefined;
+                if (!type) return false; // unknown type: can't tell, keep it
+                const queryType: Bridge.QueryProductType = type === ProductType.PAID_SUBSCRIPTION ? 'subs' : 'inapp';
+                return failedTypes.indexOf(queryType) < 0;
             }
 
             /**
