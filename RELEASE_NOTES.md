@@ -11,7 +11,7 @@ Also on Capacitor: a product load where one of the two queries (one-time product
 
 The plugin loads one-time purchases and subscriptions with two separate Google Play queries. When only one of them failed, the refresh was reported as a full success, and the purchases of the failed type were marked as removed (the user lost access until the next refresh).
 
-Now the purchases of the type that loaded are still delivered, and the ones already known for the failed type are kept as they were. The partial failure is reported to `store.error()` with code `LOAD_RECEIPTS` and a message naming the failed type, and `restorePurchases()` still resolves without error. No code change needed. See [#1764](https://github.com/j3k0/cordova-plugin-purchase/issues/1764).
+Now the purchases of the type that loaded are still delivered, and the ones already known for the failed type are kept as they were. The partial failure is reported to `store.error()` with code `LOAD_RECEIPTS` and a message naming the failed type, and `restorePurchases()` still resolves without error. This error is reported on every partial refresh, including the automatic one when the app returns to the foreground (at most once per 24 hours): if your `store.error()` handler shows a message to the user, you may want to ignore `LOAD_RECEIPTS`. No other code change needed. See [#1764](https://github.com/j3k0/cordova-plugin-purchase/issues/1764).
 
 #### (fix) Braintree: a customer ID is no longer sent for another user
 
