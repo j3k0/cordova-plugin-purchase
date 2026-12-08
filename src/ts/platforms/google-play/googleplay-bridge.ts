@@ -94,11 +94,20 @@ namespace CdvPurchase {
                 showLog?: boolean;
                 onPurchaseConsumed?: (purchase: Purchase) => void;
                 onPurchasesUpdated?: (purchases: Purchase[]) => void;
-                onSetPurchases?: (purchases: Purchase[]) => void;
+                /**
+                 * Full purchase inventory refreshed.
+                 *
+                 * When the query for one product type failed, `failedProductTypes` lists it:
+                 * purchases of that type are missing from `purchases` but not gone.
+                 */
+                onSetPurchases?: (purchases: Purchase[], failedProductTypes?: QueryProductType[], failureMessage?: string) => void;
                 onPriceChangeConfirmationResult?: (result: "OK" | "UserCanceled" | "UnknownProduct") => void;
             }
 
             export type ErrorCallback = (message: string, code?: ErrorCode) => void;
+
+            /** Google Play product type of a purchase query. */
+            export type QueryProductType = 'inapp' | 'subs';
 
             export interface Purchase {
 
@@ -179,7 +188,7 @@ namespace CdvPurchase {
 
             export type Message = {
                 type: "setPurchases";
-                data: { purchases: Purchase[]; };
+                data: { purchases: Purchase[]; failedProductTypes?: QueryProductType[]; failureMessage?: string; };
             } | {
                 type: "purchasesUpdated";
                 data: { purchases: Purchase[]; }
@@ -253,7 +262,7 @@ namespace CdvPurchase {
                         return;
                     }
                     if (msg.type === "setPurchases" && this.options.onSetPurchases) {
-                        this.options.onSetPurchases(msg.data.purchases);
+                        this.options.onSetPurchases(msg.data.purchases, msg.data.failedProductTypes, msg.data.failureMessage);
                     }
                     if (msg.type === "purchasesUpdated" && this.options.onPurchasesUpdated) {
                         this.options.onPurchasesUpdated(msg.data.purchases);

@@ -55,7 +55,7 @@ namespace CdvPurchase {
 
                         plugin.addListener('setPurchases', (data: any) => {
                             if (this.options.onSetPurchases) {
-                                this.options.onSetPurchases(data.purchases);
+                                this.options.onSetPurchases(data.purchases, data.failedProductTypes, data.failureMessage);
                             }
                         });
 
