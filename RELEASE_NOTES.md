@@ -75,7 +75,7 @@ When the billing setup failed for a reason other than a blocked Play Store (for 
 
 #### (fix) Braintree: `iaptic.braintreeClientTokenProvider` sends the right `applicationUsername`
 
-When requesting a Braintree client token, the provider read `applicationUsername` from the global `CdvPurchase.store` instead of the store passed to `new CdvPurchase.Iaptic(config, store)`. Apps that pass their own store instance now get a client token for the right user. Apps using the global store (the default) are not affected. No code change needed. See [#1747](https://github.com/j3k0/cordova-plugin-purchase/pull/1747).
+When requesting a Braintree client token, the provider read `applicationUsername` from the global `CdvPurchase.store` instead of the store passed to `new CdvPurchase.Iaptic(config, store)`. For apps that pass their own store instance, the request now carries the right `applicationUsername` (used by iaptic for logging only; the client token was not affected). Apps using the global store (the default) are not affected. No code change needed. See [#1747](https://github.com/j3k0/cordova-plugin-purchase/pull/1747).
 
 ### 13.20.0
 
