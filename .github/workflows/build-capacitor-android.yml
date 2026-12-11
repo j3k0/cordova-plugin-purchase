@@ -6,6 +6,10 @@ on:
   pull_request:
     branches: [master, main]
 
+env:
+  # Capacitor major version used to build the test app
+  CAPACITOR_VERSION: '8'
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -33,22 +37,24 @@ jobs:
           npm ci
           npx tsc
 
-      - name: Install Capacitor CLI and create test app
+      # Scaffold manually with a pinned Capacitor version (like the iOS workflow):
+      # @capacitor/create-app and an unpinned @capacitor/cli follow the latest
+      # Capacitor, whose CLI may require a newer Node than this job uses
+      # (Capacitor 9 requires Node >= 24).
+      - name: Create test app
         run: |
-          npm install -g @capacitor/cli
-          npx @capacitor/create-app test-cap-app --name TestApp --app-id com.test.app
-          cd test-cap-app
-          npm install @capacitor/android
+          mkdir test-cap-app && cd test-cap-app
+          npm init -y
+          npm install @capacitor/core@${{ env.CAPACITOR_VERSION }} @capacitor/android@${{ env.CAPACITOR_VERSION }} @capacitor/cli@${{ env.CAPACITOR_VERSION }}
+          echo '{"appId":"com.test.app","appName":"TestApp","webDir":"dist"}' > capacitor.config.json
+          # Minimal web assets (required by cap add / cap sync)
+          mkdir -p dist
+          echo '<html><body></body></html>' > dist/index.html
           npx cap add android
 
       - name: Install plugin
         run: |
           cd test-cap-app
-          # Create minimal web assets (required by cap sync)
-          mkdir -p dist
-          echo '<html><body></body></html>' > dist/index.html
-          # Remove default plugins to avoid version conflicts
-          npm uninstall @capacitor/camera @capacitor/splash-screen 2>/dev/null || true
           # Copy compiled store.js into capacitor package
           cp "$GITHUB_WORKSPACE/www/store.js" "$GITHUB_WORKSPACE/capacitor/www/store.js"
           cp "$GITHUB_WORKSPACE/www/store.d.ts" "$GITHUB_WORKSPACE/capacitor/www/store.d.ts"
