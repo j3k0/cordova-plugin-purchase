@@ -1,5 +1,5 @@
 /**
- * React bindings. Compatible with React >= 17 (no useSyncExternalStore).
+ * React bindings. Requires React >= 18.
  */
 import { useEffect, useState } from 'react';
 import { PurchaseUI, PurchaseUIController } from './core.js';

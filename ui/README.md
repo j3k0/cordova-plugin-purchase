@@ -11,7 +11,7 @@ counterpart of `react-native-iaptic`'s `IapticSubscriptionView`.
 - **Lifecycle**: runs approved → verify → verified → finish for you (opt out with `autoFinish: false`)
 - **No runtime dependency on the plugin**: you pass the `store` object, so the same package works with Cordova and Capacitor
 - **Theming** with CSS custom properties or a `theme` prop (same fields as `IapticTheme`); light, dark or auto color scheme
-- **React ≥ 17**, no other dependencies
+- **React ≥ 18**, no other dependencies
 
 ## Usage
 
