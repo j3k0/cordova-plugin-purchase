@@ -24,11 +24,11 @@
  *   </>;
  * }
  */
-export { PurchaseUI, PurchaseUIController, defaultLabels } from './core';
-export { usePurchaseUI, useEntitlement } from './hooks';
-export { SubscriptionView, type SubscriptionViewProps } from './components/SubscriptionView';
-export { ActiveSubscription, type ActiveSubscriptionProps } from './components/ActiveSubscription';
-export { themeToStyle, type PurchaseUITheme, type ColorScheme } from './theme';
-export { injectStyles, styles } from './styles';
-export { formatPhase, formatIntro, formatDuration, formatPer, formatDate, mainPhase } from './format';
-export type * from './types';
+export { PurchaseUI, PurchaseUIController, defaultLabels } from './core.js';
+export { usePurchaseUI, useEntitlement } from './hooks.js';
+export { SubscriptionView, type SubscriptionViewProps } from './components/SubscriptionView.js';
+export { ActiveSubscription, type ActiveSubscriptionProps } from './components/ActiveSubscription.js';
+export { themeToStyle, type PurchaseUITheme, type ColorScheme } from './theme.js';
+export { injectStyles, styles } from './styles.js';
+export { formatPhase, formatIntro, formatDuration, formatPer, formatDate, mainPhase } from './format.js';
+export type * from './types.js';

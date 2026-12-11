@@ -128,14 +128,48 @@ describe('PurchaseUIController', () => {
     warn.mockRestore();
   });
 
-  test('destroy() resets the state and stops listening', async () => {
+  test('a purchase that fails validation reports an error and is no longer pending', async () => {
+    // The validator rejects the receipt: the transaction stays "approved" in the store.
+    const verify = jest.spyOn(CdvPurchase.Test.Adapter, 'verify').mockImplementation((receipt, callback) => {
+      setTimeout(() => callback({ receipt, payload: { ok: false, status: 400, code: 6778001 as CdvPurchase.ErrorCode, message: 'Invalid receipt' } }), 10);
+    });
+    try {
+      answerPurchasePrompt('Y');
+      await ui.order(offerOf('basic_monthly'));
+      const error = await waitFor(() => ui.getSnapshot().lastError);
+      expect(error.code).toBe(6778001);
+      expect(error.message).toBe('Invalid receipt');
+      expect(error.productId).toBe('basic_monthly');
+      expect(errors[errors.length - 1]).toBe(error);
+      await waitFor(() => !ui.getSnapshot().pending);
+      expect(product('basic_monthly').pending).toBe(false);
+      expect(completed.map(p => p.id)).toEqual(['premium_monthly', 'pro_yearly']);
+      ui.clearError();
+    }
+    finally {
+      verify.mockRestore();
+    }
+  });
+
+  test('destroy() resets the state, notifies the listeners, then stops listening to the store', async () => {
     const count = changes.length;
+    const entitlementCount = entitlementChanges.length;
     ui.destroy();
     expect(ui.getSnapshot().initialized).toBe(false);
     expect(ui.getSnapshot().products).toEqual([]);
     expect(ui.checkEntitlement('premium')).toBe(false);
+    expect(changes.length).toBe(count + 1);
+    expect(changes[changes.length - 1]).toBe(ui.getSnapshot());
+    expect(entitlementChanges.slice(entitlementCount)).toEqual([[]]);
     ui.presentSubscriptionView(); // no config: no snapshot update, no event
     await new Promise(r => setTimeout(r, 50));
-    expect(changes.length).toBe(count);
+    expect(changes.length).toBe(count + 1);
+  });
+
+  test('initialize() again after destroy() updates the same listeners', async () => {
+    await ui.initialize(testConfig());
+    await waitFor(() => ui.getSnapshot().ready && ui.checkEntitlement('premium'));
+    expect(changes[changes.length - 1]).toBe(ui.getSnapshot());
+    expect(entitlementChanges[entitlementChanges.length - 1]).toEqual(['basic', 'premium', 'pro']);
   });
 });

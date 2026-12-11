@@ -1,7 +1,7 @@
 /**
  * Price and period formatting (English, overridable through labels).
  */
-import type { Offer, PricingPhase, PurchaseUILabels } from './types';
+import type { Offer, PricingPhase, PurchaseUILabels } from './types.js';
 
 const UNITS: Record<string, [string, string]> = {
   D: ['day', 'days'],

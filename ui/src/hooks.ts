@@ -2,8 +2,8 @@
  * React bindings. Compatible with React >= 17 (no useSyncExternalStore).
  */
 import { useEffect, useState } from 'react';
-import { PurchaseUI, PurchaseUIController } from './core';
-import type { PurchaseUISnapshot } from './types';
+import { PurchaseUI, PurchaseUIController } from './core.js';
+import type { PurchaseUISnapshot } from './types.js';
 
 /** Current purchase state; re-renders on every change. */
 export function usePurchaseUI(controller: PurchaseUIController = PurchaseUI): PurchaseUISnapshot {

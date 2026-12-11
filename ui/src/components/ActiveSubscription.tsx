@@ -1,9 +1,9 @@
 import { useEffect, type CSSProperties } from 'react';
-import { PurchaseUI, PurchaseUIController } from '../core';
-import { usePurchaseUI } from '../hooks';
-import { formatDate, formatPhase, mainPhase } from '../format';
-import { injectStyles } from '../styles';
-import { schemeClass, themeToStyle, type ColorScheme, type PurchaseUITheme } from '../theme';
+import { PurchaseUI, PurchaseUIController } from '../core.js';
+import { usePurchaseUI } from '../hooks.js';
+import { formatDate, formatPhase, mainPhase } from '../format.js';
+import { injectStyles } from '../styles.js';
+import { schemeClass, themeToStyle, type ColorScheme, type PurchaseUITheme } from '../theme.js';
 
 export interface ActiveSubscriptionProps {
   /** Show the "Manage subscription" button. Default: true */

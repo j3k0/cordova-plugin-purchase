@@ -92,4 +92,13 @@ describe('SubscriptionView', () => {
     await waitFor(() => !$('.cdvp-overlay'));
     expect(ui.getSnapshot().visible).toBe(false);
   });
+
+  test('mounted components follow destroy() and a new initialize()', async () => {
+    ui.destroy(); // e.g. logout
+    await waitFor(() => $('.cdvp-active.is-none'));
+    expect($('.cdvp-active')!.textContent).toContain('Loading');
+    await ui.initialize(testConfig());
+    await waitFor(() => $('.cdvp-active-title'));
+    expect($('.cdvp-active-title')!.textContent).toBe('Premium');
+  });
 });

@@ -7,10 +7,12 @@
 import type {
   IError, Offer, Product, PurchaseUIConfig, PurchaseUIEvents, PurchaseUILabels,
   PurchaseUISnapshot, Store, SubscriptionProduct, EntitlementLabel,
-} from './types';
+} from './types.js';
 
 /** CdvPurchase.ErrorCode.PAYMENT_CANCELLED (not imported: no runtime dependency on the plugin) */
 const PAYMENT_CANCELLED = 6777006;
+/** CdvPurchase.ErrorCode.VERIFICATION_FAILED */
+const VERIFICATION_FAILED = 6777017;
 
 const IN_PROGRESS_STATES = ['initiated', 'pending', 'approved'];
 
@@ -66,6 +68,8 @@ export class PurchaseUIController {
   private lastError?: IError;
   /** Products ordered in this session, waiting to become owned */
   private ordering = new Set<string>();
+  /** Transactions that failed receipt validation: no longer shown as in progress */
+  private unverifiedTransactions = new Set<string>();
 
   /** Configured labels merged with defaults */
   get labels(): PurchaseUILabels {
@@ -112,7 +116,8 @@ export class PurchaseUIController {
     const onError = (error: IError) => this.handleError(error);
     const onApproved = (t: CdvPurchase.Transaction) => { if (this.config?.autoFinish !== false) t.verify(); update(); };
     const onVerified = (r: CdvPurchase.VerifiedReceipt) => { if (this.config?.autoFinish !== false) r.finish(); update(); };
-    this.storeCallbacks.push(update, onReceiptsVerified, onError, onApproved, onVerified);
+    const onUnverified = (u: CdvPurchase.UnverifiedReceipt) => this.handleUnverified(u);
+    this.storeCallbacks.push(update, onReceiptsVerified, onError, onApproved, onVerified, onUnverified);
     store.when()
       .productUpdated(update, 'cdvPurchaseUI_productUpdated')
       .receiptUpdated(update, 'cdvPurchaseUI_receiptUpdated')
@@ -120,7 +125,7 @@ export class PurchaseUIController {
       .pending(update, 'cdvPurchaseUI_pending')
       .approved(onApproved, 'cdvPurchaseUI_approved')
       .verified(onVerified, 'cdvPurchaseUI_verified')
-      .unverified(update, 'cdvPurchaseUI_unverified')
+      .unverified(onUnverified, 'cdvPurchaseUI_unverified')
       .finished(update, 'cdvPurchaseUI_finished')
       .receiptsVerified(onReceiptsVerified, 'cdvPurchaseUI_receiptsVerified');
     store.error(onError);
@@ -135,17 +140,25 @@ export class PurchaseUIController {
     return errors;
   }
 
-  /** Unregister store callbacks and reset state. */
+  /**
+   * Unregister store callbacks and reset state.
+   *
+   * Listeners (`on()`, hooks) are kept and notified of the reset, so the
+   * controller can be initialized again (e.g. after logout).
+   */
   destroy() {
     const store = this.config?.store;
     this.storeCallbacks.forEach(cb => store?.off(cb));
     this.storeCallbacks = [];
     this.config = undefined;
-    this.listeners = {};
     this.receiptsVerified = this.visible = this.restoring = false;
     this.lastError = undefined;
     this.ordering.clear();
+    this.unverifiedTransactions.clear();
+    const hadEntitlements = this.snapshot.entitlements.length > 0;
     this.snapshot = EMPTY_SNAPSHOT;
+    if (hadEntitlements) this.emit('entitlementsChange', []);
+    this.emit('change', this.snapshot);
   }
 
   // ─── State ───────────────────────────────────────────────
@@ -220,6 +233,29 @@ export class PurchaseUIController {
     this.scheduleUpdate();
   }
 
+  /**
+   * Receipt validation failed: the transaction stays "approved" in the store,
+   * so stop counting it as in progress. Report the error for purchases made
+   * in this session (failures at startup, e.g. expired subscriptions, are not errors).
+   */
+  private handleUnverified({ receipt, payload }: CdvPurchase.UnverifiedReceipt) {
+    let productId: string | undefined;
+    for (const transaction of receipt.transactions) {
+      this.unverifiedTransactions.add(transaction.transactionId);
+      for (const p of transaction.products) {
+        if (this.ordering.delete(p.id)) productId = p.id;
+      }
+    }
+    if (productId === undefined) return this.scheduleUpdate();
+    this.handleError({
+      isError: true,
+      code: payload.code ?? VERIFICATION_FAILED,
+      message: payload.message || 'Purchase verification failed',
+      platform: receipt.platform,
+      productId,
+    });
+  }
+
   private setLocal(fn: () => void) {
     fn();
     this.scheduleUpdate();
@@ -249,7 +285,8 @@ export class PurchaseUIController {
       const owned = store.owned(ref);
       const local = product ? store.findInLocalReceipts(product) : undefined;
       const verified = product ? store.findInVerifiedReceipts(product) : undefined;
-      const pending = !!local && IN_PROGRESS_STATES.includes(local.state);
+      const pending = !!local && IN_PROGRESS_STATES.includes(local.state)
+        && !this.unverifiedTransactions.has(local.transactionId);
       const expiryDate = verified?.expiryDate ?? local?.expirationDate?.getTime();
       const renewalIntent = verified?.renewalIntent ?? local?.renewalIntent;
       return {

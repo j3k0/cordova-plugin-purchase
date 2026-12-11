@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useState, type CSSProperties } from 'react';
-import { PurchaseUI, PurchaseUIController } from '../core';
-import { usePurchaseUI } from '../hooks';
-import { formatIntro, formatPer, formatPhase, mainPhase } from '../format';
-import { injectStyles } from '../styles';
-import { schemeClass, themeToStyle, type ColorScheme, type PurchaseUITheme } from '../theme';
-import type { Offer, SubscriptionProduct } from '../types';
-import { ActiveSubscription } from './ActiveSubscription';
+import { PurchaseUI, PurchaseUIController } from '../core.js';
+import { usePurchaseUI } from '../hooks.js';
+import { formatIntro, formatPer, formatPhase, mainPhase } from '../format.js';
+import { injectStyles } from '../styles.js';
+import { schemeClass, themeToStyle, type ColorScheme, type PurchaseUITheme } from '../theme.js';
+import type { Offer, SubscriptionProduct } from '../types.js';
+import { ActiveSubscription } from './ActiveSubscription.js';
 
 export interface SubscriptionViewProps {
   /** URL of your terms & conditions (shown in the footer) */
