@@ -1,6 +1,29 @@
 # Release Notes - Cordova Plugin Purchase
 ## Unreleased
 
+#### (feat) `store.redeemCode()`: redeem an offer code and get the result (iOS)
+
+`store.redeemCode()` opens Apple's offer code redemption sheet. The redeemed transaction arrives through the usual `approved` event, exactly like a purchase.
+
+```ts
+const error = await store.redeemCode();
+if (error && error.code !== CdvPurchase.ErrorCode.PAYMENT_CANCELLED) {
+  showMessage('Redemption failed: ' + error.message);
+}
+```
+
+- **On iOS 27 and later**, the promise resolves with an error when the user cancels (`PAYMENT_CANCELLED`) or the redemption fails, and with `undefined` on success. This needs an app built with Xcode 27 (iOS 27 SDK).
+- **On earlier iOS versions, or with an older Xcode**, the sheet opens as before and the promise resolves when it closes, without reporting cancel or errors.
+- **Capacitor**: included, no extra step.
+- **Cordova with StoreKit 2**: cancel and error reporting need `cordova-plugin-purchase-storekit2` 1.2.0 or later. With an older version, `store.redeemCode()` opens the sheet the old way.
+- **Cordova with StoreKit 1**: the sheet opens the old way.
+
+`AppleAppStore.Adapter.presentCodeRedemptionSheet()` is deprecated. It still works, with any version of `cordova-plugin-purchase-storekit2`, and ignores the result.
+
+#### (fix) A second `Store` instance gets its own errors
+
+`store.order()` and `store.register()` reported their errors to the global `CdvPurchase.store`, not to the store they were called on. This only matters if your app creates its own `new CdvPurchase.Store()`: its `error()` handlers now receive those errors. Apps using the global store are not affected.
+
 #### (fix) Google Play: calls no longer hang when Play Billing can't reconnect
 
 When the connection to Google Play dropped and the plugin's reconnect attempt failed, the pending call never answered: `store.order()`, `store.restorePurchases()`, product loading, `finish()` and `getStorefront()` could wait forever. They now fail with the billing error (for example `SERVICE_DISCONNECTED`). Same fix on Cordova and Capacitor. See [#1763](https://github.com/j3k0/cordova-plugin-purchase/issues/1763).
