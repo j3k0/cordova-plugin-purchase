@@ -33,6 +33,7 @@ The adapter programs against this interface, not a concrete class.
 - [manageSubscriptions](CdvPurchase.AppleAppStore.CapacitorBridge.CapacitorNativeBridge.md#managesubscriptions)
 - [presentCodeRedemptionSheet](CdvPurchase.AppleAppStore.CapacitorBridge.CapacitorNativeBridge.md#presentcoderedemptionsheet)
 - [purchase](CdvPurchase.AppleAppStore.CapacitorBridge.CapacitorNativeBridge.md#purchase)
+- [redeemCode](CdvPurchase.AppleAppStore.CapacitorBridge.CapacitorNativeBridge.md#redeemcode)
 - [refreshReceipts](CdvPurchase.AppleAppStore.CapacitorBridge.CapacitorNativeBridge.md#refreshreceipts)
 - [restore](CdvPurchase.AppleAppStore.CapacitorBridge.CapacitorNativeBridge.md#restore)
 - [isAvailable](CdvPurchase.AppleAppStore.CapacitorBridge.CapacitorNativeBridge.md#isavailable)
@@ -295,6 +296,30 @@ ___
 #### Implementation of
 
 [BridgeInterface](../interfaces/CdvPurchase.AppleAppStore.Bridge.BridgeInterface.md).[purchase](../interfaces/CdvPurchase.AppleAppStore.Bridge.BridgeInterface.md#purchase)
+
+___
+
+### redeemCode
+
+▸ **redeemCode**(`options`, `success`, `error`): `void`
+
+Redeem an offer code. On failure, `error` receives a CdvPurchase.ErrorCode and message.
+
+#### Parameters
+
+| Name | Type |
+| :------ | :------ |
+| `options` | `string`[] |
+| `success` | () => `void` |
+| `error` | (`code`: [`ErrorCode`](../enums/CdvPurchase.ErrorCode.md), `message`: `string`) => `void` |
+
+#### Returns
+
+`void`
+
+#### Implementation of
+
+[BridgeInterface](../interfaces/CdvPurchase.AppleAppStore.Bridge.BridgeInterface.md).[redeemCode](../interfaces/CdvPurchase.AppleAppStore.Bridge.BridgeInterface.md#redeemcode)
 
 ___
 

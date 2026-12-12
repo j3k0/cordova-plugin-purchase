@@ -506,8 +506,8 @@ ___
 
 Called when the platform reports updates for some purchases
 
-Notice that purchases can be removed from the array, we should handle that so they stop
-being "owned" by the user.
+Live billing events can contain only the changed purchases, so an omitted
+purchase does not indicate removal.
 
 #### Parameters
 
@@ -523,15 +523,17 @@ ___
 
 ### onSetPurchases
 
-▸ **onSetPurchases**(`purchases`): `void`
+▸ **onSetPurchases**(`purchases`, `failedProductTypes?`, `failureMessage?`): `void`
 
-Called when the platform reports some purchases
+Called when the platform refreshes the purchase inventory
 
 #### Parameters
 
-| Name | Type |
-| :------ | :------ |
-| `purchases` | [`Purchase`](../interfaces/CdvPurchase.GooglePlay.Bridge.Purchase.md)[] |
+| Name | Type | Description |
+| :------ | :------ | :------ |
+| `purchases` | [`Purchase`](../interfaces/CdvPurchase.GooglePlay.Bridge.Purchase.md)[] | - |
+| `failedProductTypes?` | [`QueryProductType`](../modules/CdvPurchase.GooglePlay.Bridge.md#queryproducttype)[] | Product types whose query failed: their purchases are unknown, not removed. |
+| `failureMessage?` | `string` | Why those queries failed. |
 
 #### Returns
 

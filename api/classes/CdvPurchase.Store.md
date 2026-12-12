@@ -49,6 +49,7 @@ Entry class of the plugin.
 - [order](CdvPurchase.Store.md#order)
 - [owned](CdvPurchase.Store.md#owned)
 - [ready](CdvPurchase.Store.md#ready)
+- [redeemCode](CdvPurchase.Store.md#redeemcode)
 - [refresh](CdvPurchase.Store.md#refresh)
 - [register](CdvPurchase.Store.md#register)
 - [requestPayment](CdvPurchase.Store.md#requestpayment)
@@ -486,6 +487,9 @@ ___
 
 Call to initialize the in-app purchase plugin.
 
+The plugin is initialized only once: later calls return the result of the first call
+(waiting for it if it's still running), including its errors.
+
 #### Parameters
 
 | Name | Type | Description |
@@ -669,6 +673,41 @@ This happens when all the platforms are initialized and their products loaded.
 #### Returns
 
 `void`
+
+___
+
+### redeemCode
+
+▸ **redeemCode**(`options?`): `Promise`\<`undefined` \| [`IError`](../interfaces/CdvPurchase.IError.md)\>
+
+Open the offer code redemption sheet (Apple App Store).
+
+Presents Apple's offer code redemption sheet. On success, the resulting
+transaction is delivered through the usual `approved` event — exactly as
+for `order()` — while the returned promise resolves to `undefined`.
+On failure (including user cancellation on iOS 27+) the promise resolves
+to an `IError` and the store's error handler is notified.
+
+Cancel and error reporting requires iOS 27 or later; on earlier versions
+the sheet opens fire-and-forget, with no cancel or error reporting, and
+the promise resolves when the sheet is dismissed.
+
+#### Parameters
+
+| Name | Type | Description |
+| :------ | :------ | :------ |
+| `options?` | `string`[] | Redeem options (Apple `RedeemOption` values — none are defined as of the iOS 27 SDK; reserved for future use). Default: empty. |
+
+#### Returns
+
+`Promise`\<`undefined` \| [`IError`](../interfaces/CdvPurchase.IError.md)\>
+
+**`Example`**
+
+```ts
+const error = await store.redeemCode();
+if (error) console.log('Redemption failed: ' + error.message);
+```
 
 ___
 

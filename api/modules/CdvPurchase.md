@@ -182,7 +182,7 @@ ___
 
 ### PlatformFunctionality
 
-Ƭ **PlatformFunctionality**: ``"requestPayment"`` \| ``"order"`` \| ``"orderQuantity"`` \| ``"manageSubscriptions"`` \| ``"manageBilling"`` \| ``"getStorefront"``
+Ƭ **PlatformFunctionality**: ``"requestPayment"`` \| ``"order"`` \| ``"orderQuantity"`` \| ``"manageSubscriptions"`` \| ``"manageBilling"`` \| ``"redeemCode"`` \| ``"getStorefront"``
 
 Functionality optionality provided by a given platform.
 
@@ -212,7 +212,7 @@ ___
 
 ### PLUGIN\_VERSION
 
-• `Const` **PLUGIN\_VERSION**: ``"13.20.1"``
+• `Const` **PLUGIN\_VERSION**: ``"13.21.0"``
 
 Current release number of the plugin.
 

@@ -57,6 +57,7 @@ Adapter for Apple AppStore using StoreKit version 1
 - [order](CdvPurchase.AppleAppStore.Adapter.md#order)
 - [presentCodeRedemptionSheet](CdvPurchase.AppleAppStore.Adapter.md#presentcoderedemptionsheet)
 - [receiptValidationBody](CdvPurchase.AppleAppStore.Adapter.md#receiptvalidationbody)
+- [redeemCode](CdvPurchase.AppleAppStore.Adapter.md#redeemcode)
 - [refreshReceipt](CdvPurchase.AppleAppStore.Adapter.md#refreshreceipt)
 - [requestPayment](CdvPurchase.AppleAppStore.Adapter.md#requestpayment)
 - [restorePurchases](CdvPurchase.AppleAppStore.Adapter.md#restorepurchases)
@@ -541,9 +542,17 @@ ___
 
 ▸ **presentCodeRedemptionSheet**(): `Promise`\<`void`\>
 
+Present the offer code redemption sheet.
+
 #### Returns
 
 `Promise`\<`void`\>
+
+**`Deprecated`**
+
+Use [Store.redeemCode](CdvPurchase.Store.md#redeemcode) instead — it reports user
+cancellation and errors on iOS 27+. This fire-and-forget variant is
+kept for backward compatibility and ignores the redemption result.
 
 ___
 
@@ -566,6 +575,33 @@ Prepare for receipt validation
 #### Implementation of
 
 [Adapter](../interfaces/CdvPurchase.Adapter.md).[receiptValidationBody](../interfaces/CdvPurchase.Adapter.md#receiptvalidationbody)
+
+___
+
+### redeemCode
+
+▸ **redeemCode**(`options`): `Promise`\<`undefined` \| [`IError`](../interfaces/CdvPurchase.IError.md)\>
+
+Redeem an offer code through Apple's redemption sheet.
+
+The redeemed transaction is delivered through the usual `approved`
+event — same path as a purchase. Cancel and error reporting require
+iOS 27+; earlier versions present the sheet fire-and-forget and the
+promise resolves when the sheet is dismissed, with no result.
+
+#### Parameters
+
+| Name | Type |
+| :------ | :------ |
+| `options` | `string`[] |
+
+#### Returns
+
+`Promise`\<`undefined` \| [`IError`](../interfaces/CdvPurchase.IError.md)\>
+
+#### Implementation of
+
+[Adapter](../interfaces/CdvPurchase.Adapter.md).[redeemCode](../interfaces/CdvPurchase.Adapter.md#redeemcode)
 
 ___
 

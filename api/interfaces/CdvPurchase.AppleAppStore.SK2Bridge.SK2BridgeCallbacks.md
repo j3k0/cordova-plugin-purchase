@@ -294,19 +294,20 @@ ___
 
 ### restoreFailed
 
-• **restoreFailed**: (`errorCode`: [`ErrorCode`](../enums/CdvPurchase.ErrorCode.md)) => `void`
+• **restoreFailed**: (`errorCode`: [`ErrorCode`](../enums/CdvPurchase.ErrorCode.md), `errorMessage?`: `string`) => `void`
 
 Called when a call to "restore" failed
 
 #### Type declaration
 
-▸ (`errorCode`): `void`
+▸ (`errorCode`, `errorMessage?`): `void`
 
 ##### Parameters
 
 | Name | Type |
 | :------ | :------ |
 | `errorCode` | [`ErrorCode`](../enums/CdvPurchase.ErrorCode.md) |
+| `errorMessage?` | `string` |
 
 ##### Returns
 

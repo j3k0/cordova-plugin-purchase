@@ -97,17 +97,24 @@ ___
 
 ### onSetPurchases
 
-• `Optional` **onSetPurchases**: (`purchases`: [`Purchase`](CdvPurchase.GooglePlay.Bridge.Purchase.md)[]) => `void`
+• `Optional` **onSetPurchases**: (`purchases`: [`Purchase`](CdvPurchase.GooglePlay.Bridge.Purchase.md)[], `failedProductTypes?`: [`QueryProductType`](../modules/CdvPurchase.GooglePlay.Bridge.md#queryproducttype)[], `failureMessage?`: `string`) => `void`
+
+Full purchase inventory refreshed.
+
+When the query for one product type failed, `failedProductTypes` lists it:
+purchases of that type are missing from `purchases` but not gone.
 
 #### Type declaration
 
-▸ (`purchases`): `void`
+▸ (`purchases`, `failedProductTypes?`, `failureMessage?`): `void`
 
 ##### Parameters
 
 | Name | Type |
 | :------ | :------ |
 | `purchases` | [`Purchase`](CdvPurchase.GooglePlay.Bridge.Purchase.md)[] |
+| `failedProductTypes?` | [`QueryProductType`](../modules/CdvPurchase.GooglePlay.Bridge.md#queryproducttype)[] |
+| `failureMessage?` | `string` |
 
 ##### Returns
 

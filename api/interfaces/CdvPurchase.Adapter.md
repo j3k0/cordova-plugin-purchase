@@ -39,6 +39,7 @@ Adapter for a payment or in-app purchase platform
 - [manageSubscriptions](CdvPurchase.Adapter.md#managesubscriptions)
 - [order](CdvPurchase.Adapter.md#order)
 - [receiptValidationBody](CdvPurchase.Adapter.md#receiptvalidationbody)
+- [redeemCode](CdvPurchase.Adapter.md#redeemcode)
 - [requestPayment](CdvPurchase.Adapter.md#requestpayment)
 - [restorePurchases](CdvPurchase.Adapter.md#restorepurchases)
 
@@ -292,6 +293,33 @@ Prepare for receipt validation
 #### Returns
 
 `Promise`\<`undefined` \| [`Body`](CdvPurchase.Validator.Request.Body.md)\>
+
+___
+
+### redeemCode
+
+▸ **redeemCode**(`options`): `Promise`\<`undefined` \| [`IError`](CdvPurchase.IError.md)\>
+
+Redeem an offer code (Apple App Store).
+
+The resulting transaction is delivered through the adapter's usual
+purchase pipeline (the `approved` event) — the returned promise
+carries only the error, if any.
+
+`options` are Apple `RedeemOption` values — none are defined as of
+the iOS 27 SDK; reserved for future use.
+
+Optional: only adapters that support offer code redemption implement it.
+
+#### Parameters
+
+| Name | Type |
+| :------ | :------ |
+| `options` | `string`[] |
+
+#### Returns
+
+`Promise`\<`undefined` \| [`IError`](CdvPurchase.IError.md)\>
 
 ___
 

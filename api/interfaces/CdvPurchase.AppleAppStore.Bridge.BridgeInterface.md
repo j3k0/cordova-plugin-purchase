@@ -32,6 +32,7 @@ The adapter programs against this interface, not a concrete class.
 - [manageSubscriptions](CdvPurchase.AppleAppStore.Bridge.BridgeInterface.md#managesubscriptions)
 - [presentCodeRedemptionSheet](CdvPurchase.AppleAppStore.Bridge.BridgeInterface.md#presentcoderedemptionsheet)
 - [purchase](CdvPurchase.AppleAppStore.Bridge.BridgeInterface.md#purchase)
+- [redeemCode](CdvPurchase.AppleAppStore.Bridge.BridgeInterface.md#redeemcode)
 - [refreshReceipts](CdvPurchase.AppleAppStore.Bridge.BridgeInterface.md#refreshreceipts)
 - [restore](CdvPurchase.AppleAppStore.Bridge.BridgeInterface.md#restore)
 
@@ -235,6 +236,26 @@ ___
 | `discount` | `undefined` \| [`PaymentDiscount`](CdvPurchase.AppleAppStore.PaymentDiscount.md) |
 | `success` | () => `void` |
 | `error` | () => `void` |
+
+#### Returns
+
+`void`
+
+___
+
+### redeemCode
+
+▸ **redeemCode**(`options`, `success`, `error`): `void`
+
+Redeem an offer code. On failure, `error` receives a CdvPurchase.ErrorCode and message.
+
+#### Parameters
+
+| Name | Type |
+| :------ | :------ |
+| `options` | `string`[] |
+| `success` | () => `void` |
+| `error` | (`code`: [`ErrorCode`](../enums/CdvPurchase.ErrorCode.md), `message`: `string`) => `void` |
 
 #### Returns
 

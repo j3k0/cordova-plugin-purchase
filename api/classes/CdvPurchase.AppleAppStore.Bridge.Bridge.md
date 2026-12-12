@@ -41,6 +41,7 @@ The adapter programs against this interface, not a concrete class.
 - [presentCodeRedemptionSheet](CdvPurchase.AppleAppStore.Bridge.Bridge.md#presentcoderedemptionsheet)
 - [processPendingTransactions](CdvPurchase.AppleAppStore.Bridge.Bridge.md#processpendingtransactions)
 - [purchase](CdvPurchase.AppleAppStore.Bridge.Bridge.md#purchase)
+- [redeemCode](CdvPurchase.AppleAppStore.Bridge.Bridge.md#redeemcode)
 - [refreshReceipts](CdvPurchase.AppleAppStore.Bridge.Bridge.md#refreshreceipts)
 - [restore](CdvPurchase.AppleAppStore.Bridge.Bridge.md#restore)
 - [restoreCompletedTransactionsFailed](CdvPurchase.AppleAppStore.Bridge.Bridge.md#restorecompletedtransactionsfailed)
@@ -397,6 +398,30 @@ Makes an in-app purchase.
 
 ___
 
+### redeemCode
+
+▸ **redeemCode**(`options`, `success`, `error`): `void`
+
+Redeem an offer code. On failure, `error` receives a CdvPurchase.ErrorCode and message.
+
+#### Parameters
+
+| Name | Type |
+| :------ | :------ |
+| `options` | `string`[] |
+| `success` | () => `void` |
+| `error` | (`code`: [`ErrorCode`](../enums/CdvPurchase.ErrorCode.md), `message`: `string`) => `void` |
+
+#### Returns
+
+`void`
+
+#### Implementation of
+
+[BridgeInterface](../interfaces/CdvPurchase.AppleAppStore.Bridge.BridgeInterface.md).[redeemCode](../interfaces/CdvPurchase.AppleAppStore.Bridge.BridgeInterface.md#redeemcode)
+
+___
+
 ### refreshReceipts
 
 ▸ **refreshReceipts**(`successCb`, `errorCb`): `void`
@@ -444,13 +469,14 @@ ___
 
 ### restoreCompletedTransactionsFailed
 
-▸ **restoreCompletedTransactionsFailed**(`errorCode`): `void`
+▸ **restoreCompletedTransactionsFailed**(`errorCode`, `errorMessage?`): `void`
 
 #### Parameters
 
 | Name | Type |
 | :------ | :------ |
 | `errorCode` | [`ErrorCode`](../enums/CdvPurchase.ErrorCode.md) |
+| `errorMessage?` | `string` |
 
 #### Returns
 

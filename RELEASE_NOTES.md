@@ -1,5 +1,7 @@
 # Release Notes - Cordova Plugin Purchase
-## Unreleased
+## 13.21
+
+### 13.21.0
 
 #### (feat) `store.redeemCode()`: redeem an offer code and get the result (iOS)
 
@@ -35,6 +37,16 @@ Also on Capacitor: a product load where one of the two queries (one-time product
 The plugin loads one-time purchases and subscriptions with two separate Google Play queries. When only one of them failed, the refresh was reported as a full success, and the purchases of the failed type were marked as removed (the user lost access until the next refresh).
 
 Now the purchases of the type that loaded are still delivered, and the ones already known for the failed type are kept as they were. The partial failure is reported to `store.error()` with code `LOAD_RECEIPTS` and a message naming the failed type, and `restorePurchases()` still resolves without error. This error is reported on every partial refresh, including the automatic one when the app returns to the foreground (at most once per 24 hours): if your `store.error()` handler shows a message to the user, you may want to ignore `LOAD_RECEIPTS`. No other code change needed. See [#1764](https://github.com/j3k0/cordova-plugin-purchase/issues/1764).
+
+#### (fix) Google Play: buying or consuming a product no longer drops the user's other purchases
+
+After a purchase or a consumption, Google Play's update can list only the purchases that changed. The plugin treated every purchase missing from such an update as removed, so the user's other purchases (an active subscription, say) were marked as removed and stopped counting as owned until the next refresh.
+
+Now only a full refresh of the purchases (at startup, with `store.restorePurchases()`, or the automatic refresh) can mark a purchase as removed. When it does, `receiptUpdated` now fires for that receipt, with its transaction in state `cancelled`; before, the removal happened silently. Same fix on Cordova and Capacitor. See [#1727](https://github.com/j3k0/cordova-plugin-purchase/pull/1727).
+
+#### (fix) Android: a page reload no longer leaks a billing connection
+
+Each time the app's web page reloaded (for example `location.reload()`, or live reload during development), the plugin opened a new connection to Google Play Billing without closing the previous one. Every leaked connection kept a Play Store service binding and a thread pool. The previous connection is now closed. Same fix on Cordova and Capacitor. See [#1755](https://github.com/j3k0/cordova-plugin-purchase/issues/1755).
 
 #### (fix) Braintree: a customer ID is no longer sent for another user
 
@@ -73,6 +85,10 @@ When a platform failed to set up, the plugin still marked its adapter as ready, 
 - Calling `store.initialize()` more than once still initializes the plugin only once, but later calls now return the result of the first call, including its errors, instead of `[]`. If the first call is still running, later calls wait for it.
 
 `store.ready()` and `store.isReady` don't change: the ready callbacks still fire once `store.initialize()` is done, even when a platform failed.
+
+#### Companion plugin compatibility
+
+**StoreKit 2 Plugin**: `cordova-plugin-purchase-storekit2` **1.2.0** adds the native `redeemCode` used by `store.redeemCode()` for cancel and error reporting on iOS 27+. Older versions keep working: `store.redeemCode()` and `presentCodeRedemptionSheet()` open the sheet the old way. **Braintree Plugin** and **Apple Pay Plugin**: no version bump required.
 
 ## 13.20
 

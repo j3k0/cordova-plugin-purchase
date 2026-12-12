@@ -112,6 +112,13 @@ declare namespace CdvPurchase {
          *
          * Can be passed to the Braintree Adapter at initialization.
          *
+         * This provider authenticates with your app's **Public Key**, so the iaptic server does not
+         * attach a Braintree customer to the token it returns (since November 2026): the payment
+         * form shows no saved payment methods. `customerId` in the request is ignored with a
+         * Public Key — it is honored only with the Secret Key. To reuse saved payment methods,
+         * provide your own `clientTokenProvider` that requests the client token from your backend
+         * (authenticated with the Secret Key) instead of this one.
+         *
          * @example
          * store.initialize([
          *   {
@@ -1072,7 +1079,7 @@ declare namespace CdvPurchase {
     /**
      * Current release number of the plugin.
      */
-    const PLUGIN_VERSION = "13.20.1";
+    const PLUGIN_VERSION = "13.21.0";
     /**
      * Entry class of the plugin.
      */
@@ -1262,9 +1269,13 @@ declare namespace CdvPurchase {
          * }]);
          */
         register(product: IRegisterProduct | Test.IRegisterTestProduct | (IRegisterProduct | Test.IRegisterTestProduct)[]): void;
-        private initializedHasBeenCalled;
+        /** Result of the first call to initialize(), returned to later calls. */
+        private initializePromise?;
         /**
          * Call to initialize the in-app purchase plugin.
+         *
+         * The plugin is initialized only once: later calls return the result of the first call
+         * (waiting for it if it's still running), including its errors.
          *
          * @param platforms - List of payment platforms to initialize, default to Store.defaultPlatform().
          */
@@ -1455,6 +1466,27 @@ declare namespace CdvPurchase {
          *     store.manageBilling(purchase.platform);
          */
         manageBilling(platform?: Platform): Promise<IError | undefined>;
+        /**
+         * Open the offer code redemption sheet (Apple App Store).
+         *
+         * Presents Apple's offer code redemption sheet. On success, the resulting
+         * transaction is delivered through the usual `approved` event — exactly as
+         * for `order()` — while the returned promise resolves to `undefined`.
+         * On failure (including user cancellation on iOS 27+) the promise resolves
+         * to an `IError` and the store's error handler is notified.
+         *
+         * Cancel and error reporting requires iOS 27 or later; on earlier versions
+         * the sheet opens fire-and-forget, with no cancel or error reporting, and
+         * the promise resolves when the sheet is dismissed.
+         *
+         * @param options Redeem options (Apple `RedeemOption` values — none are
+         * defined as of the iOS 27 SDK; reserved for future use). Default: empty.
+         *
+         * @example
+         * const error = await store.redeemCode();
+         * if (error) console.log('Redemption failed: ' + error.message);
+         */
+        redeemCode(options?: string[]): Promise<IError | undefined>;
         /**
          * Retrieve the billing country code from the platform's storefront.
          *
@@ -1686,6 +1718,19 @@ declare namespace CdvPurchase {
          */
         manageBilling(): Promise<IError | undefined>;
         /**
+         * Redeem an offer code (Apple App Store).
+         *
+         * The resulting transaction is delivered through the adapter's usual
+         * purchase pipeline (the `approved` event) — the returned promise
+         * carries only the error, if any.
+         *
+         * `options` are Apple `RedeemOption` values — none are defined as of
+         * the iOS 27 SDK; reserved for future use.
+         *
+         * Optional: only adapters that support offer code redemption implement it.
+         */
+        redeemCode?(options: string[]): Promise<IError | undefined>;
+        /**
          * Returns true if the platform supports the given functionality.
          */
         checkSupport(functionality: PlatformFunctionality): boolean;
@@ -1809,7 +1854,7 @@ declare namespace CdvPurchase {
      *
      * @see {@link Store.checkSupport}
      */
-    type PlatformFunctionality = 'requestPayment' | 'order' | 'orderQuantity' | 'manageSubscriptions' | 'manageBilling' | 'getStorefront';
+    type PlatformFunctionality = 'requestPayment' | 'order' | 'orderQuantity' | 'manageSubscriptions' | 'manageBilling' | 'redeemCode' | 'getStorefront';
     /**
      * Possible states of a transaction.
      *
@@ -3046,6 +3091,22 @@ declare namespace CdvPurchase {
             manageBilling(): Promise<IError | undefined>;
             checkSupport(functionality: PlatformFunctionality): boolean;
             restorePurchases(): Promise<IError | undefined>;
+            /**
+             * Redeem an offer code through Apple's redemption sheet.
+             *
+             * The redeemed transaction is delivered through the usual `approved`
+             * event — same path as a purchase. Cancel and error reporting require
+             * iOS 27+; earlier versions present the sheet fire-and-forget and the
+             * promise resolves when the sheet is dismissed, with no result.
+             */
+            redeemCode(options: string[]): Promise<IError | undefined>;
+            /**
+             * Present the offer code redemption sheet.
+             *
+             * @deprecated Use {@link Store.redeemCode} instead — it reports user
+             * cancellation and errors on iOS 27+. This fire-and-forget variant is
+             * kept for backward compatibility and ignores the redemption result.
+             */
             presentCodeRedemptionSheet(): Promise<void>;
             getStorefront(): Promise<string | undefined>;
         }
@@ -3082,6 +3143,7 @@ declare namespace CdvPurchase {
                 manageSubscriptions(callback?: Callback<any>): void;
                 manageBilling(callback?: Callback<any>): void;
                 presentCodeRedemptionSheet(callback?: Callback<any>): void;
+                redeemCode(options: string[], success: () => void, error: (code: ErrorCode, message: string) => void): void;
                 refreshReceipts(successCb: (receipt: ApplicationReceipt) => void, errorCb: (code: ErrorCode, message: string) => void): void;
                 loadReceipts(callback: (receipt: ApplicationReceipt) => void, errorCb: (code: ErrorCode, message: string) => void): void;
                 private transactionUpdated;
@@ -3125,6 +3187,8 @@ declare namespace CdvPurchase {
                 manageSubscriptions(callback?: Callback<any>): void;
                 manageBilling(callback?: Callback<any>): void;
                 presentCodeRedemptionSheet(callback?: Callback<any>): void;
+                /** Redeem an offer code. On failure, `error` receives a CdvPurchase.ErrorCode and message. */
+                redeemCode(options: string[], success: () => void, error: (code: ErrorCode, message: string) => void): void;
                 refreshReceipts(successCb: (receipt: ApplicationReceipt) => void, errorCb: (code: ErrorCode, message: string) => void): void;
                 loadReceipts(callback: (receipt: ApplicationReceipt) => void, errorCb: (code: ErrorCode, message: string) => void): void;
                 /** Retrieve the storefront country code (alpha-3 on iOS) */
@@ -3166,6 +3230,7 @@ declare namespace CdvPurchase {
                 manageSubscriptions(callback?: Callback<any>): void;
                 manageBilling(callback?: Callback<any>): void;
                 presentCodeRedemptionSheet(callback?: Callback<any>): void;
+                redeemCode(options: string[], success: () => void, error: (code: ErrorCode, message: string) => void): void;
                 load(productIds: string[], success: (validProducts: Bridge.ValidProduct[], invalidProductIds: string[]) => void, error: (code: ErrorCode, message: string) => void): void;
                 finish(transactionId: string, success: () => void, error: (msg: string) => void): void;
                 finalizeTransactionUpdates(): void;
@@ -3173,7 +3238,7 @@ declare namespace CdvPurchase {
                 /** Called from native. Same as SK1 but with extra SK2 fields. */
                 transactionUpdated(state: Bridge.TransactionState, errorCode: ErrorCode | undefined, errorText: string | undefined, transactionIdentifier: string, productId: string, transactionReceipt: never, originalTransactionIdentifier: string | undefined, transactionDate: string | undefined, discountId: string | undefined, expirationDate?: string | undefined, jwsRepresentation?: string | undefined, quantity?: number | undefined): void;
                 restoreCompletedTransactionsFinished(): void;
-                restoreCompletedTransactionsFailed(errorCode: ErrorCode): void;
+                restoreCompletedTransactionsFailed(errorCode: ErrorCode, errorMessage?: string): void;
                 parseReceiptArgs(args: [string, string, string, number, string]): ApplicationReceipt;
                 refreshReceipts(successCb: (receipt: ApplicationReceipt) => void, errorCb: (code: ErrorCode, message: string) => void): void;
                 /** Retrieve the storefront country code from StoreKit */
@@ -3332,7 +3397,7 @@ declare namespace CdvPurchase {
                 /** Called when the application receipt is refreshed */
                 receiptsRefreshed: (receipt: ApplicationReceipt) => void;
                 /** Called when a call to "restore" failed */
-                restoreFailed: (errorCode: ErrorCode) => void;
+                restoreFailed: (errorCode: ErrorCode, errorMessage?: string) => void;
                 /** Called when a call to "restore" is complete */
                 restoreCompleted: () => void;
             }
@@ -3396,6 +3461,7 @@ declare namespace CdvPurchase {
                 manageSubscriptions(callback?: Callback<any>): void;
                 manageBilling(callback?: Callback<any>): void;
                 presentCodeRedemptionSheet(callback?: Callback<any>): void;
+                redeemCode(options: string[], success: () => void, error: (code: ErrorCode, message: string) => void): void;
                 /**
                  * Retrieves localized product data, including price (as localized
                  * string), name, description of multiple products.
@@ -3426,7 +3492,7 @@ declare namespace CdvPurchase {
                 lastTransactionUpdated(): void;
                 transactionUpdated(state: TransactionState, errorCode: ErrorCode | undefined, errorText: string | undefined, transactionIdentifier: string, productId: string, transactionReceipt: never, originalTransactionIdentifier: string | undefined, transactionDate: string | undefined, discountId: string | undefined, quantity: number | undefined): void;
                 restoreCompletedTransactionsFinished(): void;
-                restoreCompletedTransactionsFailed(errorCode: ErrorCode): void;
+                restoreCompletedTransactionsFailed(errorCode: ErrorCode, errorMessage?: string): void;
                 parseReceiptArgs(args: RawReceiptArgs): ApplicationReceipt;
                 refreshReceipts(successCb: (receipt: ApplicationReceipt) => void, errorCb: (code: ErrorCode, message: string) => void): void;
                 /** Retrieve the storefront country code from StoreKit */
@@ -3856,8 +3922,44 @@ declare namespace CdvPurchase {
 }
 declare namespace CdvPurchase {
     namespace Braintree {
-        /** The Braintree customer identifier. Set it to allow reusing of payment methods. */
+        /**
+         * The Braintree customer identifier. Set it to allow reusing of payment methods.
+         *
+         * The plugin also fills it in when a receipt validation response contains a customer ID.
+         * Such captured values are tied to the `applicationUsername` that was active at the time:
+         * they are not sent for another user (see {@link getCustomerId}).
+         *
+         * A value you set yourself is sent as-is, whatever the current `applicationUsername`.
+         * If you set it, reset it when the user changes (e.g. on logout).
+         *
+         * **Compatibility note (November 2026):** iaptic honors `customerId` only when the client
+         * token is requested with your app's **Secret Key** — that is, by your own backend using a
+         * custom {@link ClientTokenProvider}. Requests authenticated with the Public Key (including
+         * the default validator flow and `iaptic.braintreeClientTokenProvider`) get a client token
+         * without a customer, so the payment form shows no saved payment methods. If your app offers
+         * saved Braintree payment methods, request the client token from your backend with the Secret
+         * Key and hand it to the plugin through your own `clientTokenProvider`.
+         */
         let customerId: string | undefined;
+        /**
+         * Record the customer ID returned by the validator for a given application username.
+         *
+         * @internal
+         */
+        function captureCustomerId(applicationUsername: string | undefined, id: string): void;
+        /**
+         * Get the customer ID to use for a given application username.
+         *
+         * - If the app has set {@link customerId} itself, that value is returned.
+         * - Otherwise, returns the customer ID captured for this application username, if any.
+         */
+        function getCustomerId(applicationUsername: string | undefined): string | undefined;
+        /**
+         * Forget all customer IDs captured from receipt validation responses.
+         *
+         * @internal
+         */
+        function resetCapturedCustomerIds(): void;
         interface AdapterOptions {
             /** Authorization key, as a direct string. */
             tokenizationKey?: string;
@@ -4958,14 +5060,19 @@ declare namespace CdvPurchase {
              */
             private scheduleRefreshesForSubscriptions;
             /**
-             * Called when the platform reports some purchases
+             * Called when the platform refreshes the purchase inventory
+             *
+             * @param failedProductTypes - Product types whose query failed: their purchases are unknown, not removed.
+             * @param failureMessage - Why those queries failed.
              */
-            onSetPurchases(purchases: Bridge.Purchase[]): void;
+            onSetPurchases(purchases: Bridge.Purchase[], failedProductTypes?: Bridge.QueryProductType[], failureMessage?: string): void;
+            /** True if the receipt's product type was loaded, i.e. isn't one of the failed types. */
+            private wasQueried;
             /**
              * Called when the platform reports updates for some purchases
              *
-             * Notice that purchases can be removed from the array, we should handle that so they stop
-             * being "owned" by the user.
+             * Live billing events can contain only the changed purchases, so an omitted
+             * purchase does not indicate removal.
              */
             onPurchasesUpdated(purchases: Bridge.Purchase[]): void;
             onPriceChangeConfirmationResult(result: "OK" | "UserCanceled" | "UnknownProduct"): void;
@@ -4982,6 +5089,11 @@ declare namespace CdvPurchase {
              * @return A purchaseToken, undefined if none have been found.
              */
             findOldPurchaseToken(productId: string, productGroup?: string): string | undefined;
+            /**
+             * Type of a product, from the products loaded from Google Play or, when Google Play
+             * didn't return it (e.g. an inactive legacy product), from its registration.
+             */
+            private productType;
             /**
              * Prepare for receipt validation
              */
@@ -5193,10 +5305,18 @@ declare namespace CdvPurchase {
                 showLog?: boolean;
                 onPurchaseConsumed?: (purchase: Purchase) => void;
                 onPurchasesUpdated?: (purchases: Purchase[]) => void;
-                onSetPurchases?: (purchases: Purchase[]) => void;
+                /**
+                 * Full purchase inventory refreshed.
+                 *
+                 * When the query for one product type failed, `failedProductTypes` lists it:
+                 * purchases of that type are missing from `purchases` but not gone.
+                 */
+                onSetPurchases?: (purchases: Purchase[], failedProductTypes?: QueryProductType[], failureMessage?: string) => void;
                 onPriceChangeConfirmationResult?: (result: "OK" | "UserCanceled" | "UnknownProduct") => void;
             }
             type ErrorCallback = (message: string, code?: ErrorCode) => void;
+            /** Google Play product type of a purchase query. */
+            type QueryProductType = 'inapp' | 'subs';
             interface Purchase {
                 /** Unique order identifier for the transaction.  (like GPA.XXXX-XXXX-XXXX-XXXXX) */
                 orderId?: string;
@@ -5257,6 +5377,8 @@ declare namespace CdvPurchase {
                 type: "setPurchases";
                 data: {
                     purchases: Purchase[];
+                    failedProductTypes?: QueryProductType[];
+                    failureMessage?: string;
                 };
             } | {
                 type: "purchasesUpdated";

@@ -29,6 +29,7 @@
 
 - [ErrorCallback](CdvPurchase.GooglePlay.Bridge.md#errorcallback)
 - [Message](CdvPurchase.GooglePlay.Bridge.md#message)
+- [QueryProductType](CdvPurchase.GooglePlay.Bridge.md#queryproducttype)
 
 ## Type Aliases
 
@@ -55,4 +56,12 @@ ___
 
 ### Message
 
-Ƭ **Message**: \{ `data`: \{ `purchases`: [`Purchase`](../interfaces/CdvPurchase.GooglePlay.Bridge.Purchase.md)[]  } ; `type`: ``"setPurchases"``  } \| \{ `data`: \{ `purchases`: [`Purchase`](../interfaces/CdvPurchase.GooglePlay.Bridge.Purchase.md)[]  } ; `type`: ``"purchasesUpdated"``  } \| \{ `data`: \{ `purchase`: [`Purchase`](../interfaces/CdvPurchase.GooglePlay.Bridge.Purchase.md)  } ; `type`: ``"purchaseConsumed"``  } \| \{ `data`: \{ `purchase`: [`Purchase`](../interfaces/CdvPurchase.GooglePlay.Bridge.Purchase.md)  } ; `type`: ``"onPriceChangeConfirmationResultOK"`` \| ``"onPriceChangeConfirmationResultUserCanceled"`` \| ``"onPriceChangeConfirmationResultUnknownSku"``  }
+Ƭ **Message**: \{ `data`: \{ `failedProductTypes?`: [`QueryProductType`](CdvPurchase.GooglePlay.Bridge.md#queryproducttype)[] ; `failureMessage?`: `string` ; `purchases`: [`Purchase`](../interfaces/CdvPurchase.GooglePlay.Bridge.Purchase.md)[]  } ; `type`: ``"setPurchases"``  } \| \{ `data`: \{ `purchases`: [`Purchase`](../interfaces/CdvPurchase.GooglePlay.Bridge.Purchase.md)[]  } ; `type`: ``"purchasesUpdated"``  } \| \{ `data`: \{ `purchase`: [`Purchase`](../interfaces/CdvPurchase.GooglePlay.Bridge.Purchase.md)  } ; `type`: ``"purchaseConsumed"``  } \| \{ `data`: \{ `purchase`: [`Purchase`](../interfaces/CdvPurchase.GooglePlay.Bridge.Purchase.md)  } ; `type`: ``"onPriceChangeConfirmationResultOK"`` \| ``"onPriceChangeConfirmationResultUserCanceled"`` \| ``"onPriceChangeConfirmationResultUnknownSku"``  }
+
+___
+
+### QueryProductType
+
+Ƭ **QueryProductType**: ``"inapp"`` \| ``"subs"``
+
+Google Play product type of a purchase query.

@@ -41,6 +41,7 @@
 ### Functions
 
 - [braintreeError](CdvPurchase.Braintree.md#braintreeerror)
+- [getCustomerId](CdvPurchase.Braintree.md#getcustomerid)
 
 ## Type Aliases
 
@@ -112,6 +113,21 @@ ___
 
 The Braintree customer identifier. Set it to allow reusing of payment methods.
 
+The plugin also fills it in when a receipt validation response contains a customer ID.
+Such captured values are tied to the `applicationUsername` that was active at the time:
+they are not sent for another user (see [getCustomerId](CdvPurchase.Braintree.md#getcustomerid)).
+
+A value you set yourself is sent as-is, whatever the current `applicationUsername`.
+If you set it, reset it when the user changes (e.g. on logout).
+
+**Compatibility note (November 2026):** iaptic honors `customerId` only when the client
+token is requested with your app's **Secret Key** — that is, by your own backend using a
+custom [ClientTokenProvider](CdvPurchase.Braintree.md#clienttokenprovider). Requests authenticated with the Public Key (including
+the default validator flow and `iaptic.braintreeClientTokenProvider`) get a client token
+without a customer, so the payment form shows no saved payment methods. If your app offers
+saved Braintree payment methods, request the client token from your backend with the Secret
+Key and hand it to the plugin through your own `clientTokenProvider`.
+
 ## Functions
 
 ### braintreeError
@@ -128,3 +144,24 @@ The Braintree customer identifier. Set it to allow reusing of payment methods.
 #### Returns
 
 [`IError`](../interfaces/CdvPurchase.IError.md)
+
+___
+
+### getCustomerId
+
+▸ **getCustomerId**(`applicationUsername`): `string` \| `undefined`
+
+Get the customer ID to use for a given application username.
+
+- If the app has set [customerId](CdvPurchase.Braintree.md#customerid) itself, that value is returned.
+- Otherwise, returns the customer ID captured for this application username, if any.
+
+#### Parameters
+
+| Name | Type |
+| :------ | :------ |
+| `applicationUsername` | `undefined` \| `string` |
+
+#### Returns
+
+`string` \| `undefined`

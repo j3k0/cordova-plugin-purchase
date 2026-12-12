@@ -124,6 +124,13 @@ var CdvPurchase;
          *
          * Can be passed to the Braintree Adapter at initialization.
          *
+         * This provider authenticates with your app's **Public Key**, so the iaptic server does not
+         * attach a Braintree customer to the token it returns (since November 2026): the payment
+         * form shows no saved payment methods. `customerId` in the request is ignored with a
+         * Public Key — it is honored only with the Secret Key. To reuse saved payment methods,
+         * provide your own `clientTokenProvider` that requests the client token from your backend
+         * (authenticated with the Secret Key) instead of this one.
+         *
          * @example
          * store.initialize([
          *   {
@@ -137,15 +144,17 @@ var CdvPurchase;
         get braintreeClientTokenProvider() {
             return callback => {
                 this.log.info('Calling Braintree clientTokenProvider');
+                const applicationUsername = this.store.getApplicationUsername();
                 CdvPurchase.Utils.ajax(this.log, {
-                    url: `${this.config.url}/v3/braintree/client-token?appName=${this.config.appName}&apiKey=${this.config.apiKey}`,
+                    url: `${this.config.url}/v3/braintree/client-token?appName=${encodeURIComponent(this.config.appName)}&apiKey=${encodeURIComponent(this.config.apiKey)}`,
                     method: 'POST',
                     data: {
-                        applicationUsername: this.store.getApplicationUsername(),
-                        customerId: CdvPurchase.Braintree.customerId,
+                        applicationUsername,
+                        customerId: CdvPurchase.Braintree.getCustomerId(applicationUsername),
                     },
                     success: body => {
-                        this.log.info('clientTokenProvider success: ' + JSON.stringify(body));
+                        // do not log the response: it contains the client token
+                        this.log.info('clientTokenProvider success');
                         callback(body.clientToken);
                     },
                     error: err => {
@@ -216,7 +225,7 @@ var CdvPurchase;
         }
         /** Validator URL */
         get validator() {
-            return `${this.config.url}/v1/validate?appName=${this.config.appName}&apiKey=${this.config.apiKey}`;
+            return `${this.config.url}/v1/validate?appName=${encodeURIComponent(this.config.appName)}&apiKey=${encodeURIComponent(this.config.apiKey)}`;
         }
     }
     CdvPurchase.Iaptic = Iaptic;
@@ -651,7 +660,7 @@ var CdvPurchase;
                 receipts.forEach(receipt => this.runOnReceipt(receipt, onResponse));
             }
             runOnReceipt(receipt, callback) {
-                var _a, _b;
+                var _a, _b, _c, _d, _f;
                 return __awaiter(this, void 0, void 0, function* () {
                     if (receipt.platform === CdvPurchase.Platform.TEST) {
                         this.log.debug('Using Test Adapter mock verify function.');
@@ -675,7 +684,15 @@ var CdvPurchase;
                     }
                     const body = yield this.buildRequestBody(receipt);
                     if (!body) {
+                        // Don't fail silently: the app would wait forever for "verified" or "unverified".
+                        const message = 'Cannot build the receipt validation request, no request sent to the validator.';
+                        this.log.warn(`${message} Receipt: ${receipt.platform} ${(_f = (_d = (_c = receipt.transactions[0]) === null || _c === void 0 ? void 0 : _c.products[0]) === null || _d === void 0 ? void 0 : _d.id) !== null && _f !== void 0 ? _f : ''}`);
                         this.incrResponsesCounter();
+                        this.controller.unverifiedCallbacks.trigger({ receipt, payload: {
+                                ok: false,
+                                code: CdvPurchase.ErrorCode.VERIFICATION_FAILED,
+                                message,
+                            }, transient: true }, 'no_request_body');
                         return;
                     }
                     if (typeof this.controller.validator === 'function')
@@ -1029,10 +1046,14 @@ var CdvPurchase;
                             return; // skip unsupported adapters
                         }
                         const initResult = yield adapter.initialize();
-                        adapter.ready = true;
-                        log.info(`${adapter.name} initialized. ${initResult ? JSON.stringify(initResult) : ''}`);
-                        if (initResult === null || initResult === void 0 ? void 0 : initResult.code)
+                        if (initResult === null || initResult === void 0 ? void 0 : initResult.code) {
+                            // A failed adapter is not ready: findReady() skips it.
+                            adapter.ready = false;
+                            log.warn(`${adapter.name} failed to initialize. ${JSON.stringify(initResult)}`);
                             return initResult;
+                        }
+                        adapter.ready = true;
+                        log.info(`${adapter.name} initialized.`);
                         log.info(`${adapter.name} products: ${JSON.stringify(platformProducts)}`);
                         // Storefront refresh runs in parallel with product / receipt loading.
                         // Failure or timeout is absorbed so it never blocks store readiness.
@@ -2086,7 +2107,7 @@ var CdvPurchase;
     /**
      * Current release number of the plugin.
      */
-    CdvPurchase.PLUGIN_VERSION = '13.20.1';
+    CdvPurchase.PLUGIN_VERSION = '13.21.0';
     /**
      * Entry class of the plugin.
      */
@@ -2148,7 +2169,6 @@ var CdvPurchase;
             this.errorCallbacks = new CdvPurchase.Internal.Callbacks(this.log, 'error()');
             /** Per-platform storefront cache and change notifications. */
             this._storefronts = new CdvPurchase.Internal.Storefronts(this.log.child('Storefronts'));
-            this.initializedHasBeenCalled = false;
             /** Stores the last time the store was updated (or initialized), to skip calls in quick succession. */
             this.lastUpdate = 0;
             /**
@@ -2306,23 +2326,25 @@ var CdvPurchase;
         register(product) {
             const errors = this.registeredProducts.add(product);
             errors.forEach(error => {
-                CdvPurchase.store.errorCallbacks.trigger(error, 'register_error');
+                this.errorCallbacks.trigger(error, 'register_error');
                 this.log.error(error);
             });
         }
         /**
          * Call to initialize the in-app purchase plugin.
          *
+         * The plugin is initialized only once: later calls return the result of the first call
+         * (waiting for it if it's still running), including its errors.
+         *
          * @param platforms - List of payment platforms to initialize, default to Store.defaultPlatform().
          */
         initialize(platforms = [this.defaultPlatform()]) {
             return __awaiter(this, void 0, void 0, function* () {
-                if (this.initializedHasBeenCalled) {
-                    this.log.warn('store.initialized() has been called already.');
-                    return [];
+                if (this.initializePromise) {
+                    this.log.warn('store.initialize() has been called already, returning the result of the first call.');
+                    return this.initializePromise;
                 }
                 this.log.info('initialize(' + JSON.stringify(platforms) + ') v' + CdvPurchase.PLUGIN_VERSION);
-                this.initializedHasBeenCalled = true;
                 this.lastUpdate = +new Date();
                 const store = this;
                 const ret = this.adapters.initialize(platforms, {
@@ -2343,6 +2365,7 @@ var CdvPurchase;
                         verify: this.verify.bind(this),
                     },
                 });
+                this.initializePromise = ret;
                 ret.then(() => {
                     this._readyCallbacks.trigger('initialize_promise_resolved');
                     this.listener.setSupportedPlatforms(this.adapters.list.filter(a => a.isSupported).map(a => a.id));
@@ -2568,7 +2591,7 @@ var CdvPurchase;
                     return CdvPurchase.storeError(CdvPurchase.ErrorCode.PAYMENT_NOT_ALLOWED, 'Adapter not found or not ready (' + offer.platform + ')', offer.platform, null);
                 const ret = yield adapter.order(offer, additionalData || {});
                 if (ret && 'isError' in ret)
-                    CdvPurchase.store.triggerError(ret);
+                    this.triggerError(ret);
                 // Account may have switched during checkout — refresh storefront in the background.
                 this._storefronts.refreshWith(adapter).catch(() => { });
                 return ret;
@@ -2771,6 +2794,38 @@ var CdvPurchase;
                 if (!adapter)
                     return CdvPurchase.storeError(CdvPurchase.ErrorCode.SETUP, "Found no adapter ready to handle 'manageBilling'", platform !== null && platform !== void 0 ? platform : null, null);
                 return adapter.manageBilling();
+            });
+        }
+        /**
+         * Open the offer code redemption sheet (Apple App Store).
+         *
+         * Presents Apple's offer code redemption sheet. On success, the resulting
+         * transaction is delivered through the usual `approved` event — exactly as
+         * for `order()` — while the returned promise resolves to `undefined`.
+         * On failure (including user cancellation on iOS 27+) the promise resolves
+         * to an `IError` and the store's error handler is notified.
+         *
+         * Cancel and error reporting requires iOS 27 or later; on earlier versions
+         * the sheet opens fire-and-forget, with no cancel or error reporting, and
+         * the promise resolves when the sheet is dismissed.
+         *
+         * @param options Redeem options (Apple `RedeemOption` values — none are
+         * defined as of the iOS 27 SDK; reserved for future use). Default: empty.
+         *
+         * @example
+         * const error = await store.redeemCode();
+         * if (error) console.log('Redemption failed: ' + error.message);
+         */
+        redeemCode(options) {
+            return __awaiter(this, void 0, void 0, function* () {
+                this.log.info('redeemCode()');
+                const adapter = this.adapters.list.filter(a => a.ready && a.redeemCode)[0];
+                if (!(adapter === null || adapter === void 0 ? void 0 : adapter.redeemCode))
+                    return CdvPurchase.storeError(CdvPurchase.ErrorCode.SETUP, "Found no adapter ready to handle 'redeemCode'", null, null);
+                const ret = yield adapter.redeemCode(options !== null && options !== void 0 ? options : []);
+                if (ret && 'isError' in ret)
+                    this.triggerError(ret);
+                return ret;
             });
         }
         /**
@@ -3828,10 +3883,11 @@ var CdvPurchase;
                             if (this._receipt)
                                 this._receipt.refresh(receipt, this.needAppReceipt, this.context.apiDecorators);
                         },
-                        restoreFailed: (errorCode) => {
-                            this.log.info('restoreFailed: ' + errorCode);
+                        restoreFailed: (errorCode, errorMessage) => {
+                            this.log.info('restoreFailed: ' + errorCode + (errorMessage ? ' - ' + errorMessage : ''));
                             if (this.onRestoreCompleted) {
-                                this.onRestoreCompleted(appStoreError(errorCode, 'Restore purchases failed', null));
+                                const message = errorMessage ? 'Restore purchases failed: ' + errorMessage : 'Restore purchases failed';
+                                this.onRestoreCompleted(appStoreError(errorCode, message, null));
                                 this.onRestoreCompleted = undefined;
                             }
                         },
@@ -4284,7 +4340,7 @@ var CdvPurchase;
                 if (functionality === 'order')
                     return this._canMakePayments;
                 const supported = [
-                    'order', 'orderQuantity', 'manageBilling', 'manageSubscriptions', 'getStorefront'
+                    'order', 'orderQuantity', 'manageBilling', 'manageSubscriptions', 'redeemCode', 'getStorefront'
                 ];
                 return supported.indexOf(functionality) >= 0;
             }
@@ -4302,10 +4358,30 @@ var CdvPurchase;
                     this.bridge.restore();
                 });
             }
-            presentCodeRedemptionSheet() {
-                return new Promise(resolve => {
-                    this.bridge.presentCodeRedemptionSheet(resolve);
+            /**
+             * Redeem an offer code through Apple's redemption sheet.
+             *
+             * The redeemed transaction is delivered through the usual `approved`
+             * event — same path as a purchase. Cancel and error reporting require
+             * iOS 27+; earlier versions present the sheet fire-and-forget and the
+             * promise resolves when the sheet is dismissed, with no result.
+             */
+            redeemCode(options) {
+                return __awaiter(this, void 0, void 0, function* () {
+                    return new Promise(resolve => {
+                        this.bridge.redeemCode(options, () => resolve(undefined), (code, message) => resolve(appStoreError(code, message, null)));
+                    });
                 });
+            }
+            /**
+             * Present the offer code redemption sheet.
+             *
+             * @deprecated Use {@link Store.redeemCode} instead — it reports user
+             * cancellation and errors on iOS 27+. This fire-and-forget variant is
+             * kept for backward compatibility and ignores the redemption result.
+             */
+            presentCodeRedemptionSheet() {
+                return this.redeemCode([]).then(() => undefined);
             }
             getStorefront() {
                 return __awaiter(this, void 0, void 0, function* () {
@@ -4460,7 +4536,7 @@ var CdvPurchase;
                         this.restoreCompletedTransactionsFinished();
                     });
                     plugin.addListener('restoreFailed', (data) => {
-                        this.restoreCompletedTransactionsFailed(data.errorCode);
+                        this.restoreCompletedTransactionsFailed(data.errorCode, data.errorMessage);
                     });
                     // Initialize the native plugin
                     const initOpts = {};
@@ -4538,6 +4614,15 @@ var CdvPurchase;
                         callback(true); })
                         .catch(() => { if (callback)
                         callback(false); });
+                }
+                redeemCode(options, success, error) {
+                    this.plugin.redeemCode({ options })
+                        .then(() => success())
+                        .catch((err) => {
+                        // The native plugin rejects with a stringified numeric `code`.
+                        const code = parseInt(err === null || err === void 0 ? void 0 : err.code);
+                        error(Number.isNaN(code) ? CdvPurchase.ErrorCode.UNKNOWN : code, (err === null || err === void 0 ? void 0 : err.message) || 'redeemCode failed');
+                    });
                 }
                 refreshReceipts(successCb, errorCb) {
                     this.plugin.refreshReceipts()
@@ -4624,9 +4709,9 @@ var CdvPurchase;
                         this.options.restoreCompleted();
                     }
                 }
-                restoreCompletedTransactionsFailed(errorCode) {
+                restoreCompletedTransactionsFailed(errorCode, errorMessage) {
                     if (this.options.restoreFailed) {
-                        this.options.restoreFailed(errorCode);
+                        this.options.restoreFailed(errorCode, errorMessage);
                     }
                 }
                 /** Retrieve the storefront country code from StoreKit */
@@ -4661,6 +4746,38 @@ var CdvPurchase;
             let log = noop;
             function exec(methodName, options, success, error) {
                 window.cordova.exec(success, error, "StoreKit2Plugin", methodName, options);
+            }
+            /**
+             * Version of the installed cordova-plugin-purchase-storekit2, from Cordova's plugin metadata.
+             *
+             * The plugin's own JS marker (`CdvPurchaseStoreKit2.version`) isn't kept up to date, so it
+             * can't be used for feature detection.
+             */
+            function storeKit2PluginVersion() {
+                var _a, _b, _c, _d;
+                try {
+                    return (_d = (_c = (_b = (_a = window.cordova) === null || _a === void 0 ? void 0 : _a.require) === null || _b === void 0 ? void 0 : _b.call(_a, 'cordova/plugin_list')) === null || _c === void 0 ? void 0 : _c.metadata) === null || _d === void 0 ? void 0 : _d['cordova-plugin-purchase-storekit2'];
+                }
+                catch (err) {
+                    return undefined;
+                }
+            }
+            /**
+             * True if the installed cordova-plugin-purchase-storekit2 has a native `redeemCode`.
+             *
+             * It was added after 1.1.0. Calling a native method that doesn't exist makes Cordova iOS
+             * log an error and never call back, so the call would never answer.
+             */
+            function storeKit2PluginHasRedeemCode(version = storeKit2PluginVersion()) {
+                if (!version)
+                    return false;
+                const parts = version.split('-')[0].split('.').map(n => parseInt(n, 10) || 0);
+                const [major = 0, minor = 0, patch = 0] = parts;
+                if (major !== 1)
+                    return major > 1;
+                if (minor !== 1)
+                    return minor > 1;
+                return patch > 0;
             }
             function protectCall(callback, context, ...args) {
                 if (!callback)
@@ -4797,6 +4914,29 @@ var CdvPurchase;
                 presentCodeRedemptionSheet(callback) {
                     exec('presentCodeRedemptionSheet', [], callback, callback);
                 }
+                redeemCode(options, success, error) {
+                    var _a;
+                    if (!storeKit2PluginHasRedeemCode()) {
+                        // Older cordova-plugin-purchase-storekit2: no native redeemCode. Present the
+                        // sheet fire-and-forget, with no cancel or error reporting.
+                        log('redeemCode: cordova-plugin-purchase-storekit2 '
+                            + ((_a = storeKit2PluginVersion()) !== null && _a !== void 0 ? _a : '(unknown version)')
+                            + ' has no native redeemCode, presenting the sheet without a result.'
+                            + ' Update cordova-plugin-purchase-storekit2 to get cancel and error reporting on iOS 27+.');
+                        this.presentCodeRedemptionSheet(() => success());
+                        return;
+                    }
+                    // The native handler resolves with no argument on success, and
+                    // rejects with a [code, message] array on failure (iOS 27+).
+                    window.cordova.exec(() => success(), (err) => {
+                        if (Array.isArray(err) && err.length >= 2) {
+                            protectCall(error, 'redeemCode.error', err[0], String(err[1]));
+                        }
+                        else {
+                            protectCall(error, 'redeemCode.error', CdvPurchase.ErrorCode.UNKNOWN, String(err));
+                        }
+                    }, "StoreKit2Plugin", "redeemCode", [options]);
+                }
                 load(productIds, success, error) {
                     const options = this.options;
                     if (!productIds || !productIds.length) {
@@ -4883,11 +5023,11 @@ var CdvPurchase;
                     this.needRestoreNotification = false;
                     protectCall(this.options.restoreCompleted, 'options.restoreCompleted');
                 }
-                restoreCompletedTransactionsFailed(errorCode) {
+                restoreCompletedTransactionsFailed(errorCode, errorMessage) {
                     if (!this.needRestoreNotification)
                         return;
                     this.needRestoreNotification = false;
-                    protectCall(this.options.restoreFailed, 'options.restoreFailed', errorCode);
+                    protectCall(this.options.restoreFailed, 'options.restoreFailed', errorCode, errorMessage);
                 }
                 parseReceiptArgs(args) {
                     return {
@@ -5145,6 +5285,12 @@ var CdvPurchase;
                 presentCodeRedemptionSheet(callback) {
                     exec('presentCodeRedemptionSheet', [], callback, callback);
                 }
+                redeemCode(options, success, error) {
+                    // StoreKit 1 has no result-based redemption API: present the sheet
+                    // fire-and-forget and resolve right away — no cancel or error reporting.
+                    void options;
+                    this.presentCodeRedemptionSheet(success);
+                }
                 /**
                  * Retrieves localized product data, including price (as localized
                  * string), name, description of multiple products.
@@ -5278,11 +5424,11 @@ var CdvPurchase;
                     this.needRestoreNotification = false;
                     protectCall(this.options.restoreCompleted, 'options.restoreCompleted');
                 }
-                restoreCompletedTransactionsFailed(errorCode) {
+                restoreCompletedTransactionsFailed(errorCode, errorMessage) {
                     if (!this.needRestoreNotification)
                         return;
                     this.needRestoreNotification = false;
-                    protectCall(this.options.restoreFailed, 'options.restoreFailed', errorCode);
+                    protectCall(this.options.restoreFailed, 'options.restoreFailed', errorCode, errorMessage);
                 }
                 parseReceiptArgs(args) {
                     const base64 = args[0];
@@ -5629,6 +5775,48 @@ var CdvPurchase;
 (function (CdvPurchase) {
     let Braintree;
     (function (Braintree) {
+        /** Customer IDs captured from receipt validation responses, by application username. */
+        const capturedCustomerIds = new Map();
+        /** Last value written to {@link customerId} by the plugin. Any other value was set by the app. */
+        let lastCapturedCustomerId;
+        /**
+         * Record the customer ID returned by the validator for a given application username.
+         *
+         * @internal
+         */
+        function captureCustomerId(applicationUsername, id) {
+            capturedCustomerIds.set(applicationUsername, id);
+            // Keep the public variable up to date, unless the app has set its own value.
+            if (Braintree.customerId === undefined || Braintree.customerId === lastCapturedCustomerId) {
+                Braintree.customerId = id;
+                lastCapturedCustomerId = id;
+            }
+        }
+        Braintree.captureCustomerId = captureCustomerId;
+        /**
+         * Get the customer ID to use for a given application username.
+         *
+         * - If the app has set {@link customerId} itself, that value is returned.
+         * - Otherwise, returns the customer ID captured for this application username, if any.
+         */
+        function getCustomerId(applicationUsername) {
+            if (Braintree.customerId !== undefined && Braintree.customerId !== lastCapturedCustomerId)
+                return Braintree.customerId;
+            return capturedCustomerIds.get(applicationUsername);
+        }
+        Braintree.getCustomerId = getCustomerId;
+        /**
+         * Forget all customer IDs captured from receipt validation responses.
+         *
+         * @internal
+         */
+        function resetCapturedCustomerIds() {
+            capturedCustomerIds.clear();
+            if (Braintree.customerId === lastCapturedCustomerId)
+                Braintree.customerId = undefined;
+            lastCapturedCustomerId = undefined;
+        }
+        Braintree.resetCapturedCustomerIds = resetCapturedCustomerIds;
         // export type Nonce = {
         //     type: PaymentMethod.THREE_D_SECURE;
         //     value: string;
@@ -5886,9 +6074,9 @@ var CdvPurchase;
                     if (transaction) {
                         if (transaction.type === 'braintree') {
                             const lCustomerId = (_c = (_b = (_a = transaction.data) === null || _a === void 0 ? void 0 : _a.transaction) === null || _b === void 0 ? void 0 : _b.customer) === null || _c === void 0 ? void 0 : _c.id;
-                            if (lCustomerId && !Braintree.customerId) {
+                            if (lCustomerId) {
                                 this.log.info("customerId updated: " + lCustomerId);
-                                Braintree.customerId = lCustomerId;
+                                captureCustomerId(this.context.getApplicationUsername(), lCustomerId);
                             }
                         }
                     }
@@ -6708,16 +6896,17 @@ var CdvPurchase;
                     const firstProduct = transaction.products[0];
                     if (!firstProduct)
                         return resolve(playStoreError(CdvPurchase.ErrorCode.FINISH, 'Cannot finish a transaction with no product', null));
-                    const product = this._products.getProduct(firstProduct.id);
-                    if (!product)
-                        return resolve(playStoreError(CdvPurchase.ErrorCode.FINISH, 'Cannot finish transaction, unknown product ' + firstProduct.id, firstProduct.id));
+                    const productId = firstProduct.id;
+                    const productType = this.productType(productId);
+                    if (!productType)
+                        return resolve(playStoreError(CdvPurchase.ErrorCode.FINISH, 'Cannot finish transaction, unknown product ' + productId, productId));
                     const receipt = this._receipts.find(r => r.hasTransaction(transaction));
                     if (!receipt)
-                        return resolve(playStoreError(CdvPurchase.ErrorCode.FINISH, 'Cannot finish transaction, linked receipt not found.', product.id));
+                        return resolve(playStoreError(CdvPurchase.ErrorCode.FINISH, 'Cannot finish transaction, linked receipt not found.', productId));
                     if (!receipt.purchaseToken)
-                        return resolve(playStoreError(CdvPurchase.ErrorCode.FINISH, 'Cannot finish transaction, linked receipt contains no purchaseToken.', product.id));
-                    const onFailure = (message, code) => resolve(playStoreError(code || CdvPurchase.ErrorCode.UNKNOWN, message, product.id));
-                    if (product.type === CdvPurchase.ProductType.NON_RENEWING_SUBSCRIPTION || product.type === CdvPurchase.ProductType.CONSUMABLE) {
+                        return resolve(playStoreError(CdvPurchase.ErrorCode.FINISH, 'Cannot finish transaction, linked receipt contains no purchaseToken.', productId));
+                    const onFailure = (message, code) => resolve(playStoreError(code || CdvPurchase.ErrorCode.UNKNOWN, message, productId));
+                    if (productType === CdvPurchase.ProductType.NON_RENEWING_SUBSCRIPTION || productType === CdvPurchase.ProductType.CONSUMABLE) {
                         if (!transaction.isConsumed)
                             return this.bridge.consumePurchase(onSuccess, onFailure, receipt.purchaseToken);
                     }
@@ -6787,29 +6976,54 @@ var CdvPurchase;
                 }
             }
             /**
-             * Called when the platform reports some purchases
+             * Called when the platform refreshes the purchase inventory
+             *
+             * @param failedProductTypes - Product types whose query failed: their purchases are unknown, not removed.
+             * @param failureMessage - Why those queries failed.
              */
-            onSetPurchases(purchases) {
+            onSetPurchases(purchases, failedProductTypes, failureMessage) {
                 this.log.debug("onSetPurchases: " + JSON.stringify(purchases));
+                const failedTypes = failedProductTypes !== null && failedProductTypes !== void 0 ? failedProductTypes : [];
+                // Reconcile removed purchases when the platform refreshes the inventory.
+                // After a partial query, only receipts of a type that was loaded can be reconciled.
+                const removedReceipts = this.receipts.filter(r => !purchases.find(p => p.purchaseToken === r.purchaseToken)
+                    && (failedTypes.length === 0 || this.wasQueried(r, failedTypes)));
+                if (removedReceipts.length > 0) {
+                    this.log.debug("Removed purchases: " + removedReceipts.map(r => r.purchaseToken).join(', '));
+                    removedReceipts.forEach(receipt => receipt.removed());
+                    this.context.listener.receiptsUpdated(CdvPurchase.Platform.GOOGLE_PLAY, removedReceipts);
+                }
                 this.onPurchasesUpdated(purchases);
                 this.context.listener.receiptsReady(CdvPurchase.Platform.GOOGLE_PLAY);
                 // Schedule refreshes for subscriptions without expiration dates
                 this.scheduleRefreshesForSubscriptions(purchases);
+                if (failedTypes.length > 0) {
+                    const message = `Google Play couldn't load the ${failedTypes.join(' and ')} purchases`
+                        + (failureMessage ? ` (${failureMessage.trim()})` : '')
+                        + '. The other purchases were loaded; known purchases of the failed type are kept.';
+                    this.log.warn(message);
+                    this.context.error(playStoreError(CdvPurchase.ErrorCode.LOAD_RECEIPTS, message, null));
+                }
+            }
+            /** True if the receipt's product type was loaded, i.e. isn't one of the failed types. */
+            wasQueried(receipt, failedTypes) {
+                var _a, _b;
+                const productId = (_b = (_a = receipt.transactions[0]) === null || _a === void 0 ? void 0 : _a.products[0]) === null || _b === void 0 ? void 0 : _b.id;
+                const type = productId ? this.productType(productId) : undefined;
+                if (!type)
+                    return false; // unknown type: can't tell, keep it
+                const queryType = type === CdvPurchase.ProductType.PAID_SUBSCRIPTION ? 'subs' : 'inapp';
+                return failedTypes.indexOf(queryType) < 0;
             }
             /**
              * Called when the platform reports updates for some purchases
              *
-             * Notice that purchases can be removed from the array, we should handle that so they stop
-             * being "owned" by the user.
+             * Live billing events can contain only the changed purchases, so an omitted
+             * purchase does not indicate removal.
              */
             onPurchasesUpdated(purchases) {
                 this.log.debug("onPurchaseUpdated: " + purchases.map(p => p.orderId).join(', '));
                 // GooglePlay generates one receipt for each purchase
-                const removedReceipts = this.receipts.filter(r => !purchases.find(p => p.purchaseToken === r.purchaseToken));
-                if (removedReceipts.length > 0) {
-                    this.log.debug("Removed purchases: " + removedReceipts.map(r => r.purchaseToken).join(', '));
-                    removedReceipts.forEach(receipt => receipt.removed());
-                }
                 purchases.forEach(purchase => {
                     var _a;
                     const existingReceipt = this.receipts.find(r => r.purchaseToken === purchase.purchaseToken);
@@ -6936,6 +7150,14 @@ var CdvPurchase;
                 return oldReceipt === null || oldReceipt === void 0 ? void 0 : oldReceipt.purchaseToken;
             }
             /**
+             * Type of a product, from the products loaded from Google Play or, when Google Play
+             * didn't return it (e.g. an inactive legacy product), from its registration.
+             */
+            productType(productId) {
+                var _a, _b, _c;
+                return (_b = (_a = this._products.getProduct(productId)) === null || _a === void 0 ? void 0 : _a.type) !== null && _b !== void 0 ? _b : (_c = this.context.registeredProducts.find(CdvPurchase.Platform.GOOGLE_PLAY, productId)) === null || _c === void 0 ? void 0 : _c.type;
+            }
+            /**
              * Prepare for receipt validation
              */
             receiptValidationBody(receipt) {
@@ -6948,13 +7170,19 @@ var CdvPurchase;
                     if (!productId)
                         return;
                     const product = this._products.getProduct(productId);
-                    if (!product)
+                    const type = this.productType(productId);
+                    if (!type) {
+                        this.log.warn(`Cannot validate a purchase of "${productId}": the product is not registered. Add it with store.register().`);
                         return;
+                    }
+                    if (!product) {
+                        this.log.info(`Google Play didn't return "${productId}", validating it with its registered type (${type}).`);
+                    }
                     const purchase = transaction.nativePurchase;
                     return {
                         id: productId,
-                        type: product.type,
-                        offers: product.offers,
+                        type,
+                        offers: product === null || product === void 0 ? void 0 : product.offers,
                         products: this._products.products,
                         transaction: {
                             type: CdvPurchase.Platform.GOOGLE_PLAY,
@@ -7125,7 +7353,7 @@ var CdvPurchase;
                         this.listenersAdded = true;
                         plugin.addListener('setPurchases', (data) => {
                             if (this.options.onSetPurchases) {
-                                this.options.onSetPurchases(data.purchases);
+                                this.options.onSetPurchases(data.purchases, data.failedProductTypes, data.failureMessage);
                             }
                         });
                         plugin.addListener('purchasesUpdated', (data) => {
@@ -7395,7 +7623,7 @@ var CdvPurchase;
                         return;
                     }
                     if (msg.type === "setPurchases" && this.options.onSetPurchases) {
-                        this.options.onSetPurchases(msg.data.purchases);
+                        this.options.onSetPurchases(msg.data.purchases, msg.data.failedProductTypes, msg.data.failureMessage);
                     }
                     if (msg.type === "purchasesUpdated" && this.options.onPurchasesUpdated) {
                         this.options.onPurchasesUpdated(msg.data.purchases);
