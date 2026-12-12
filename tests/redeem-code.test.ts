@@ -93,13 +93,18 @@ describe('SK1 bridge: redeemCode()', () => {
 describe('SK2 bridge: redeemCode()', () => {
   afterEach(() => { delete (window as any).cordova; });
 
-  function makeSK2Bridge(failWith?: any) {
+  /** `version`: the installed cordova-plugin-purchase-storekit2, as in Cordova's plugin metadata. */
+  function makeSK2Bridge(failWith?: any, version: string | undefined = '1.2.0') {
     const execs: { service: string, method: string, args: any[] }[] = [];
     (window as any).cordova = {
       exec: (success: any, error: any, service: string, method: string, args: any[]) => {
         execs.push({ service, method, args });
         if (failWith) error(failWith);
         else success();
+      },
+      require: (id: string) => {
+        if (id !== 'cordova/plugin_list') throw new Error('unexpected module ' + id);
+        return { metadata: version ? { 'cordova-plugin-purchase-storekit2': version } : {} };
       },
     };
     return { bridge: new CdvPurchase.AppleAppStore.SK2Bridge.SK2NativeBridge(), execs };
@@ -129,6 +134,91 @@ describe('SK2 bridge: redeemCode()', () => {
       bridge.redeemCode([], noop, (code: number, message: string) => resolve({ code, message })));
     expect(ret.code).toBe(CdvPurchase.ErrorCode.UNKNOWN);
     expect(ret.message).toBe('something went wrong');
+  });
+});
+
+describe('SK2 bridge: redeemCode() with an older cordova-plugin-purchase-storekit2', () => {
+  afterEach(() => { delete (window as any).cordova; });
+
+  function makeSK2Bridge(version: string | undefined) {
+    const execs: string[] = [];
+    (window as any).cordova = {
+      exec: (success: any, _error: any, _service: string, method: string) => { execs.push(method); success(); },
+      require: () => ({ metadata: version ? { 'cordova-plugin-purchase-storekit2': version } : {} }),
+    };
+    return { bridge: new CdvPurchase.AppleAppStore.SK2Bridge.SK2NativeBridge(), execs };
+  }
+
+  test.each(['1.0.6', '1.1.0', '1.1.0-beta.1', '0.9.0'])('%s has no native redeemCode: presents the sheet the old way', async (version) => {
+    const { bridge, execs } = makeSK2Bridge(version);
+    await new Promise<void>(resolve => bridge.redeemCode([], resolve, noop));
+    expect(execs).toEqual(['presentCodeRedemptionSheet']);
+  });
+
+  test.each([undefined])('an unknown version (%s) presents the sheet the old way', async (version) => {
+    const { bridge, execs } = makeSK2Bridge(version);
+    await new Promise<void>(resolve => bridge.redeemCode([], resolve, noop));
+    expect(execs).toEqual(['presentCodeRedemptionSheet']);
+  });
+
+  test('without Cordova\'s module loader, presents the sheet the old way', async () => {
+    const execs: string[] = [];
+    (window as any).cordova = { exec: (success: any, _e: any, _s: string, method: string) => { execs.push(method); success(); } };
+    const bridge = new CdvPurchase.AppleAppStore.SK2Bridge.SK2NativeBridge();
+    await new Promise<void>(resolve => bridge.redeemCode([], resolve, noop));
+    expect(execs).toEqual(['presentCodeRedemptionSheet']);
+  });
+
+  test.each(['1.1.1', '1.2.0', '1.10.0', '2.0.0', '1.2.0-rc.1'])('%s has the native redeemCode', async (version) => {
+    const { bridge, execs } = makeSK2Bridge(version);
+    await new Promise<void>(resolve => bridge.redeemCode([], resolve, noop));
+    expect(execs).toEqual(['redeemCode']);
+  });
+
+  test('the deprecated presentCodeRedemptionSheet() still opens the sheet with storekit2 1.1.0', async () => {
+    (window as any).cordova = {
+      exec: (success: any, _e: any, _s: string, method: string) => {
+        // 1.1.0 has no native redeemCode: calling it would never answer.
+        if (method === 'redeemCode') return;
+        success();
+      },
+      require: () => ({ metadata: { 'cordova-plugin-purchase-storekit2': '1.1.0' } }),
+    };
+    const adapter = new CdvPurchase.AppleAppStore.Adapter(makeContext(), {});
+    (adapter as any).bridge = new CdvPurchase.AppleAppStore.SK2Bridge.SK2NativeBridge();
+    await expect(adapter.presentCodeRedemptionSheet()).resolves.toBeUndefined();
+  });
+});
+
+describe('Store: errors go to this store, not the global one', () => {
+  test('register() reports to the store it is called on', async () => {
+    const own = new CdvPurchase.Store();
+    const ownErrors: any[] = [];
+    own.error(e => ownErrors.push(e));
+    const globalErrors: any[] = [];
+    CdvPurchase.store.error(e => globalErrors.push(e));
+
+    own.register({ id: 'missing-type-and-platform' } as any);
+    await new Promise(resolve => setTimeout(resolve, 10)); // error callbacks run asynchronously
+    expect(ownErrors.length).toBe(1);
+    expect(globalErrors.length).toBe(0);
+  });
+});
+
+describe('Store: redeemCode() errors go to this store', () => {
+  test('a failed redeemCode() reports to the store it is called on', async () => {
+    const own = new CdvPurchase.Store();
+    const ownErrors: any[] = [];
+    own.error(e => ownErrors.push(e));
+    const globalErrors: any[] = [];
+    CdvPurchase.store.error(e => globalErrors.push(e));
+    const failure = CdvPurchase.storeError(CdvPurchase.ErrorCode.PAYMENT_CANCELLED, 'userCancelled', CdvPurchase.Platform.APPLE_APPSTORE, null);
+    (own as any).adapters.list.push({ ready: true, redeemCode: async () => failure });
+
+    expect(await own.redeemCode()).toBe(failure);
+    await new Promise(resolve => setTimeout(resolve, 10)); // error callbacks run asynchronously
+    expect(ownErrors).toEqual([failure]);
+    expect(globalErrors).toEqual([]);
   });
 });
 

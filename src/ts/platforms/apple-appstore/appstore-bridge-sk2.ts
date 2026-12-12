@@ -12,6 +12,36 @@ namespace CdvPurchase {
                 window.cordova.exec(success, error, "StoreKit2Plugin", methodName, options);
             }
 
+            /**
+             * Version of the installed cordova-plugin-purchase-storekit2, from Cordova's plugin metadata.
+             *
+             * The plugin's own JS marker (`CdvPurchaseStoreKit2.version`) isn't kept up to date, so it
+             * can't be used for feature detection.
+             */
+            function storeKit2PluginVersion(): string | undefined {
+                try {
+                    return window.cordova?.require?.('cordova/plugin_list')?.metadata?.['cordova-plugin-purchase-storekit2'];
+                }
+                catch (err) {
+                    return undefined;
+                }
+            }
+
+            /**
+             * True if the installed cordova-plugin-purchase-storekit2 has a native `redeemCode`.
+             *
+             * It was added after 1.1.0. Calling a native method that doesn't exist makes Cordova iOS
+             * log an error and never call back, so the call would never answer.
+             */
+            function storeKit2PluginHasRedeemCode(version = storeKit2PluginVersion()): boolean {
+                if (!version) return false;
+                const parts = version.split('-')[0].split('.').map(n => parseInt(n, 10) || 0);
+                const [major = 0, minor = 0, patch = 0] = parts;
+                if (major !== 1) return major > 1;
+                if (minor !== 1) return minor > 1;
+                return patch > 0;
+            }
+
             function protectCall<T extends (...args: any) => any>(
                 this: any, callback: T, context: string, ...args: Parameters<T>) {
                 if (!callback) return;
@@ -209,6 +239,16 @@ namespace CdvPurchase {
                 redeemCode(options: string[],
                            success: () => void,
                            error: (code: ErrorCode, message: string) => void) {
+                    if (!storeKit2PluginHasRedeemCode()) {
+                        // Older cordova-plugin-purchase-storekit2: no native redeemCode. Present the
+                        // sheet fire-and-forget, with no cancel or error reporting.
+                        log('redeemCode: cordova-plugin-purchase-storekit2 '
+                            + (storeKit2PluginVersion() ?? '(unknown version)')
+                            + ' has no native redeemCode, presenting the sheet without a result.'
+                            + ' Update cordova-plugin-purchase-storekit2 to get cancel and error reporting on iOS 27+.');
+                        this.presentCodeRedemptionSheet(() => success());
+                        return;
+                    }
                     // The native handler resolves with no argument on success, and
                     // rejects with a [code, message] array on failure (iOS 27+).
                     window.cordova.exec(() => success(), (err: any) => {

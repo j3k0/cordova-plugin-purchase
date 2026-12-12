@@ -365,7 +365,7 @@ namespace CdvPurchase {
         register(product: IRegisterProduct | Test.IRegisterTestProduct | (IRegisterProduct | Test.IRegisterTestProduct)[]) {
             const errors = this.registeredProducts.add(product);
             errors.forEach(error => {
-                store.errorCallbacks.trigger(error, 'register_error');
+                this.errorCallbacks.trigger(error, 'register_error');
                 this.log.error(error);
             });
         }
@@ -653,7 +653,7 @@ namespace CdvPurchase {
             const adapter = this.adapters.findReady(offer.platform);
             if (!adapter) return storeError(ErrorCode.PAYMENT_NOT_ALLOWED, 'Adapter not found or not ready (' + offer.platform + ')', offer.platform, null);
             const ret = await adapter.order(offer, additionalData || {});
-            if (ret && 'isError' in ret) store.triggerError(ret);
+            if (ret && 'isError' in ret) this.triggerError(ret);
             // Account may have switched during checkout — refresh storefront in the background.
             this._storefronts.refreshWith(adapter).catch(() => { /* tolerated */ });
             return ret;
@@ -887,7 +887,7 @@ namespace CdvPurchase {
             const adapter = this.adapters.list.filter(a => a.ready && a.redeemCode)[0];
             if (!adapter?.redeemCode) return storeError(ErrorCode.SETUP, "Found no adapter ready to handle 'redeemCode'", null, null);
             const ret = await adapter.redeemCode(options ?? []);
-            if (ret && 'isError' in ret) store.triggerError(ret);
+            if (ret && 'isError' in ret) this.triggerError(ret);
             return ret;
         }
 

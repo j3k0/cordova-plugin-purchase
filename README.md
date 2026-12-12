@@ -241,8 +241,10 @@ For a more complete example with a backend integration, check:
  - **Redeem offer codes** with `store.redeemCode()`. The redeemed transaction arrives
    through the usual `approved` event, exactly like a purchase. On iOS 27+ the returned
    promise reports user cancellation and errors; on earlier versions the sheet opens
-   fire-and-forget and cancel or errors are not reported. `Adapter.presentCodeRedemptionSheet()`
-   is deprecated — it now wraps `store.redeemCode()` and ignores the result.
+   fire-and-forget and cancel or errors are not reported. On Cordova with StoreKit 2, cancel
+   and error reporting need `cordova-plugin-purchase-storekit2` 1.2.0 or later.
+   `Adapter.presentCodeRedemptionSheet()` is deprecated — it now wraps `store.redeemCode()`
+   and ignores the result.
 
 ### Extensions
 
