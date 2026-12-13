@@ -5,8 +5,8 @@
 The documentation for the latest version of the plugin is now available here:
 
  - API reference: https://github.com/j3k0/cordova-plugin-purchase/tree/master/api
- - Guides: https://purchase.cordova.fovea.cc/v/v13.0/
- - Wiki (tutorials, migration guide, ...): https://purchase.cordova.fovea.cc/v/v13.0/
+ - Guides: https://purchase.cordova.fovea.cc/
+ - Wiki (tutorials, migration guide, ...): https://purchase.cordova.fovea.cc/
 
 ## Version 11-
 

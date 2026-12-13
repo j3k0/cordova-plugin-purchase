@@ -119,7 +119,7 @@ All platforms share the same concepts, so they are a good reads in all cases.
 
 To ease the beginning of your journey into the intimidating world of In-App Purchase with Cordova, we wrote a guide which hopefully will help you get things done:
 
-* [Guide: Cordova In-App Purchase Plugin - v13.0](https://purchase.cordova.fovea.cc/v/v13.0/)
+* [Guide: Cordova In-App Purchase Plugin - v13.0](https://purchase.cordova.fovea.cc/)
 
 You'll have two main tasks to accomplish:
 
@@ -156,7 +156,7 @@ For proper subscription support, receipt validation is strongly recommended. You
 - Implement your own validation server
 - Use [Iaptic's receipt validation service](https://www.iaptic.com)
 
-See our [receipt validation guide](https://purchase.cordova.fovea.cc/v/v13.0/advanced/receipt-validation) for more details.
+See our [receipt validation guide](https://purchase.cordova.fovea.cc/advanced/receipt-validation) for more details.
 
 ### Subscription Example
 
